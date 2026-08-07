@@ -473,6 +473,41 @@ ul.counts {
   gap: 2px;
 }
 
+/* ---------- progress ---------- */
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  margin-right: var(--gap);
+}
+
+.progress-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--bg-disabled);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--bg-brand);
+  transition: width 120ms linear;
+}
+
+/* Optional-field columns push the scale table past a narrow panel; it scrolls
+   inside its own box rather than making the whole panel scroll sideways. */
+.table-scroll {
+  overflow-x: auto;
+}
+
+table.scale select {
+  min-width: 64px;
+}
+
 /* ---------- diff ---------- */
 
 details.changes summary {

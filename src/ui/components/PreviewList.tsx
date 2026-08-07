@@ -112,6 +112,20 @@ export function PreviewList({
       {styles.length === 0 && (
         <p className="hint">Add at least one family, one weight, and one scale step.</p>
       )}
+
+      {styles.length > 0 && selectable.length === 0 && (
+        <div className="banner">
+          <span>⚠</span>
+          <span>
+            None of these font faces are installed, so there is nothing to generate. Check the family
+            names against Figma&rsquo;s font list — they must match exactly, including case.
+          </span>
+        </div>
+      )}
+
+      {selectable.length > 0 && selectedCount === 0 && (
+        <p className="hint">Nothing selected. Tick at least one style, or choose All.</p>
+      )}
     </div>
   )
 }

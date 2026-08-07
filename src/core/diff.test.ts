@@ -141,6 +141,25 @@ describe('changedFields — normalisation', () => {
     ])
   })
 
+  it('reports a reset when a step drops an optional field it used to set', () => {
+    // The writer resets absent fields to Figma's default, so dropping
+    // letterSpacing from the tokens must show up as a change rather than
+    // leaving 0.5 quietly in place forever.
+    const previous = { name: 'x', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 24, letterSpacing: 0.5 }
+    const next = { name: 'x', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 24 }
+    expect(changedFields(previous, next)).toEqual([
+      { field: 'letterSpacing', from: 0.5, to: 0 },
+    ])
+  })
+
+  it('treats a cleared transform as a reset to none', () => {
+    const previous = { name: 'x', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 24, textTransform: 'uppercase' as const }
+    const next = { name: 'x', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 24 }
+    expect(changedFields(previous, next)).toEqual([
+      { field: 'textTransform', from: 'uppercase', to: 'none' },
+    ])
+  })
+
   it('ignores the name, which is the match key rather than a change', () => {
     const previous = { name: 'old', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 24 }
     const next = { name: 'new', family: 'Inter', weight: 'Regular', size: 16, lineHeight: 24 }

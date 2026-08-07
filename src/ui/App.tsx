@@ -197,6 +197,8 @@ export function App() {
   /** Styles this run would actually write — the ones that aren't already correct. */
   const pending = diff.counts.create + diff.counts.update
   const regenerating = diff.counts.update + diff.counts.unchanged > 0
+  /** Distinct from "nothing to do": something was checked, and it all matched. */
+  const upToDate = selected.length > 0 && pending === 0
 
   const toggle = useCallback((key: string) => {
     setDeselected((previous) => {
@@ -356,25 +358,40 @@ export function App() {
       </div>
 
       <footer className="footer">
-        <span className="hint">
-          {busy && progress
-            ? `Writing ${progress.done} of ${progress.total}…`
-            : fonts
+        {busy && progress ? (
+          <span className="progress" role="status">
+            <span className="hint">
+              Writing {progress.done} of {progress.total}…
+            </span>
+            <span className="progress-track">
+              <span
+                className="progress-fill"
+                style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
+              />
+            </span>
+          </span>
+        ) : (
+          <span className="hint">
+            {fonts
               ? `${Object.keys(fonts).length} font families available`
               : 'Loading fonts…'}
-        </span>
+          </span>
+        )}
         <button
           type="button"
           className="btn-primary"
           disabled={busy || pending === 0}
           onClick={generate}
-          title={pending === 0 && selected.length > 0 ? 'The file already matches these tokens' : undefined}
+          title={upToDate ? 'The file already matches these tokens' : undefined}
         >
           {/* Labelled by what the run will actually do. "Generate 46 styles" on a
-              re-run where 44 are already correct overstates it. */}
-          {pending === 0
-            ? 'Up to date'
-            : `${regenerating ? 'Regenerate' : 'Generate'} ${pending} ${pending === 1 ? 'style' : 'styles'}`}
+              re-run where 44 are already correct overstates it — and "Up to date"
+              when nothing is selected would claim a match that was never checked. */}
+          {selected.length === 0
+            ? 'Nothing to generate'
+            : upToDate
+              ? 'Up to date'
+              : `${regenerating ? 'Regenerate' : 'Generate'} ${pending} ${pending === 1 ? 'style' : 'styles'}`}
         </button>
       </footer>
     </main>

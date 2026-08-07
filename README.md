@@ -9,6 +9,27 @@ only what changed, so text layers keep their style links.
 
 See [`SPEC.md`](./SPEC.md) for the full behaviour spec.
 
+## What it does
+
+- **Three token sources.** Figma local Variables, a JSON import (DTCG or Tokens Studio, detected
+  rather than asked for), or manual entry. Everything downstream is source-agnostic.
+- **Size ↔ line-height pairing** for the Variables source, badged `saved` / `matched` / `inferred`
+  so a guess never looks like a confirmed fact. Confirming writes the mapping to the file, keyed by
+  variable ID so renaming a variable doesn't lose it.
+- **A naming engine** with presets and a live preview. `{family}/{weight}/{step}` and friends;
+  `/` nests as a folder. An unknown token or a pattern that maps two combinations onto one name
+  blocks the run rather than producing wrong names.
+- **A preview** of every resulting style with per-row toggles, before anything is written.
+- **Variable binding.** When the source is Variables, `fontFamily`, `fontStyle`, `fontSize` and
+  `lineHeight` bind to their source variables rather than being copied, so changing a variable
+  updates every style using it with no re-run.
+- **Regeneration.** Existing styles match by name and are patched in place, so text layers keep
+  their style link. Styles the plugin made that no longer map to a token are surfaced with per-row
+  Delete / Keep and are never removed automatically.
+- **Font validation.** Unavailable `family × weight` pairs are greyed out with a reason and skipped.
+  A nearest weight is never substituted.
+- **DTCG export** of the resolved token set.
+
 ## Development
 
 ```sh
@@ -36,6 +57,19 @@ rather than by convention:
 
 `src/core` is included in both the app and plugin tsconfigs, so a stray `figma.` or `document.`
 reference inside it fails the build.
+
+## Known limits
+
+- **Variable modes** are out of scope (SPEC §8). Variables are read in each collection's *default*
+  mode.
+- **`textTransform` and `paragraphSpacing` do not survive a DTCG export round trip.** DTCG's
+  typography model has no text-case or paragraph-spacing concept; carrying them would need a vendor
+  `$extensions` block.
+- **Optional per-step fields reset when cleared.** A blank letter spacing writes Figma's default
+  rather than leaving the previous value in place, so the generated styles always match the tokens.
+- **DTCG line height is ambiguous by design.** The spec types it as a unitless multiplier while most
+  real files use a dimension, so a bare number below 4 is read as a multiplier and anything else as
+  pixels.
 
 ## Data written to your file
 

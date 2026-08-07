@@ -12,8 +12,12 @@ import { faceKey, loadFonts } from './fonts'
 export const PLUGIN_DATA_KEY = 'generatedBy'
 export const PLUGIN_DATA_VALUE = 'typography-style-generator'
 
-/** How many styles to write between yields, so the sandbox stays responsive. */
-const CHUNK_SIZE = 25
+/**
+ * How many styles to write between yields, so the sandbox stays responsive and
+ * progress actually moves. Small enough that a 48-style run reports ~5 times
+ * rather than finishing in one silent jump.
+ */
+const CHUNK_SIZE = 10
 
 export async function generateStyles(
   requests: StyleRequest[],
