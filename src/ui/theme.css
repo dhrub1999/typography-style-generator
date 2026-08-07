@@ -472,3 +472,37 @@ ul.counts {
   flex-direction: column;
   gap: 2px;
 }
+
+/* ---------- diff ---------- */
+
+details.changes summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+details.changes > ul {
+  padding: 4px 0 0 12px;
+}
+
+ul.orphans {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+ul.orphans li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 8px;
+}
+
+ul.orphans li + li {
+  border-top: 1px solid var(--border);
+}
+
+.btn-tertiary.danger:hover {
+  background: var(--figma-color-bg-danger-tertiary, #ffe0d9);
+}

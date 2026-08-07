@@ -1,8 +1,8 @@
 import type { VariableRow } from '../core/adapters/variables'
 import type { SavedPairing } from '../core/pairing'
-import type { TextTransform } from '../core/types'
+import type { StyleProperties, StyleSnapshot } from '../core/types'
 
-export type { VariableRow }
+export type { StyleSnapshot, VariableRow }
 
 /**
  * The UI ↔ plugin contract. Imported by both threads so a change to one side
@@ -34,22 +34,11 @@ export type BindableField =
 export type StyleBindings = Partial<Record<BindableField, string>>
 
 /** One style to write, fully resolved. The plugin thread does no naming or maths. */
-export type StyleRequest = {
-  /** Already normalised; `/` nests as a folder in Figma's style list. */
-  name: string
-  family: string
-  /** A Figma font *style* name, not a numeric weight. */
-  weight: string
-  size: number
-  /** px */
-  lineHeight: number
-  letterSpacing?: number
-  textTransform?: TextTransform
-  paragraphSpacing?: number
+export type StyleRequest = StyleProperties & {
   /**
    * Bind these fields to variables instead of leaving them as copied values.
-   * Raw values above are still written first, so a field whose binding fails
-   * lands on a correct literal rather than a default.
+   * Raw values are still written first, so a field whose binding fails lands on
+   * a correct literal rather than a default.
    */
   bindings?: StyleBindings
 }
@@ -82,6 +71,8 @@ export type GenerateResult = {
 /** Plugin → UI. */
 export type PluginMessage =
   | { type: 'init'; fonts: FontIndex; variables: VariableRow[]; savedPairing: SavedPairing }
+  /** The file's current Text Styles. Re-sent after every write, so the diff stays live. */
+  | { type: 'styles'; styles: StyleSnapshot[] }
   | { type: 'progress'; done: number; total: number }
   | { type: 'result'; result: GenerateResult }
   | { type: 'error'; message: string }
@@ -92,4 +83,6 @@ export type UiMessage =
   | { type: 'generate'; styles: StyleRequest[] }
   /** Written when the user confirms the scale editor, so guesswork happens once. */
   | { type: 'save-pairing'; pairing: SavedPairing }
+  /** Orphan removal. Only ever ids the user clicked Delete on, one row at a time. */
+  | { type: 'delete-styles'; ids: string[] }
   | { type: 'resize'; width: number; height: number }

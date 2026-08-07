@@ -1,7 +1,7 @@
 import type { PluginMessage, UiMessage } from '../shared/messages'
 import { readFontIndex } from './fonts'
 import { readSavedPairing, writeSavedPairing } from './storage'
-import { generateStyles } from './styles'
+import { deleteStyles, generateStyles, readStyleSnapshots } from './styles'
 import { readVariableRows } from './variables'
 
 figma.showUI(__html__, { width: 480, height: 640, themeColors: true })
@@ -20,6 +20,7 @@ figma.ui.onmessage = async (message: UiMessage) => {
           variables: await readVariableRows(),
           savedPairing: readSavedPairing(),
         })
+        post({ type: 'styles', styles: await readStyleSnapshots() })
         break
       }
       case 'save-pairing': {
@@ -31,6 +32,17 @@ figma.ui.onmessage = async (message: UiMessage) => {
           post({ type: 'progress', done, total }),
         )
         post({ type: 'result', result })
+        // Re-read rather than patching the UI's copy: the file is the truth, and
+        // the next diff has to be against what is actually there now.
+        post({ type: 'styles', styles: await readStyleSnapshots() })
+        break
+      }
+      case 'delete-styles': {
+        const failures = await deleteStyles(message.ids)
+        if (failures.length > 0) {
+          post({ type: 'error', message: failures.map((f) => f.reason).join('; ') })
+        }
+        post({ type: 'styles', styles: await readStyleSnapshots() })
         break
       }
       case 'resize': {

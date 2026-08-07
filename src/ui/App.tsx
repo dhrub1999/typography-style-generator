@@ -12,12 +12,20 @@ import {
   type VariableRow,
 } from '../core/adapters/variables'
 import { bindingsFor, boundFields } from '../core/bindings'
+import { diffStyles, type DesiredStyle } from '../core/diff'
 import { parsePattern } from '../core/naming'
 import { toSavedPairing, toScaleSteps, type SavedPairing } from '../core/pairing'
 import { resolveStyles } from '../core/resolve'
 import type { ScaleStep, SourceKind, TokenSet } from '../core/types'
-import type { FontIndex, GenerateResult, PluginMessage, StyleRequest } from '../shared/messages'
+import type {
+  FontIndex,
+  GenerateResult,
+  PluginMessage,
+  StyleRequest,
+  StyleSnapshot,
+} from '../shared/messages'
 import { postToPlugin, usePluginMessages } from './bridge'
+import { DiffPanel } from './components/DiffPanel'
 import { NamePattern } from './components/NamePattern'
 import { PreviewList } from './components/PreviewList'
 import { ResultSummary } from './components/ResultSummary'
@@ -60,6 +68,7 @@ export function App() {
 
   const [pattern, setPattern] = useState('{family}/{weight}/{step}')
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set())
+  const [existingStyles, setExistingStyles] = useState<StyleSnapshot[]>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number }>()
   const [result, setResult] = useState<GenerateResult>()
@@ -72,6 +81,9 @@ export function App() {
         setVariables(message.variables)
         setRoles(classifyVariables(message.variables).roles)
         setSavedPairing(message.savedPairing)
+        break
+      case 'styles':
+        setExistingStyles(message.styles)
         break
       case 'progress':
         setProgress({ done: message.done, total: message.total })
@@ -155,6 +167,36 @@ export function App() {
     }
     return map
   }, [source, styles, bindingIndex])
+
+  /**
+   * The diff is computed against the *selected* styles, but orphans against
+   * every name the tokens can produce — a style merely unticked this run still
+   * maps to a token and must not be offered for deletion (SPEC §6).
+   */
+  const diff = useMemo(() => {
+    const desired: DesiredStyle[] = selected.map((style) => ({
+      key: style.key,
+      name: style.name,
+      family: style.family,
+      weight: style.weight,
+      size: style.step.size,
+      lineHeight: style.step.lineHeight,
+      ...(style.step.letterSpacing !== undefined && { letterSpacing: style.step.letterSpacing }),
+      ...(style.step.textTransform !== undefined && { textTransform: style.step.textTransform }),
+      ...(style.step.paragraphSpacing !== undefined && {
+        paragraphSpacing: style.step.paragraphSpacing,
+      }),
+    }))
+    return diffStyles(
+      existingStyles,
+      desired,
+      styles.map((style) => style.name),
+    )
+  }, [existingStyles, selected, styles])
+
+  /** Styles this run would actually write — the ones that aren't already correct. */
+  const pending = diff.counts.create + diff.counts.update
+  const regenerating = diff.counts.update + diff.counts.unchanged > 0
 
   const toggle = useCallback((key: string) => {
     setDeselected((previous) => {
@@ -308,6 +350,8 @@ export function App() {
           onSetAll={setAll}
         />
 
+        <DiffPanel diff={diff} onDelete={(id) => postToPlugin({ type: 'delete-styles', ids: [id] })} />
+
         <TokenExport tokens={tokens} />
       </div>
 
@@ -322,10 +366,15 @@ export function App() {
         <button
           type="button"
           className="btn-primary"
-          disabled={busy || selected.length === 0}
+          disabled={busy || pending === 0}
           onClick={generate}
+          title={pending === 0 && selected.length > 0 ? 'The file already matches these tokens' : undefined}
         >
-          Generate {selected.length} {selected.length === 1 ? 'style' : 'styles'}
+          {/* Labelled by what the run will actually do. "Generate 46 styles" on a
+              re-run where 44 are already correct overstates it. */}
+          {pending === 0
+            ? 'Up to date'
+            : `${regenerating ? 'Regenerate' : 'Generate'} ${pending} ${pending === 1 ? 'style' : 'styles'}`}
         </button>
       </footer>
     </main>

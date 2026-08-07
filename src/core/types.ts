@@ -60,3 +60,31 @@ export type GeneratedStyle = StyleCandidate & {
   /** Absent when the family × weight face exists (SPEC §7). */
   unavailableReason?: string
 }
+
+/**
+ * Everything a Text Style holds, flat.
+ *
+ * One shape shared by what we intend to write, what a request carries and what
+ * a snapshot of an existing style reports — so the diff compares like with like
+ * rather than three near-identical types that can drift apart.
+ */
+export type StyleProperties = {
+  /** Already normalised; `/` nests as a folder in Figma's style list. */
+  name: string
+  family: string
+  /** A Figma font *style* name, not a numeric weight. */
+  weight: string
+  size: number
+  /** px */
+  lineHeight: number
+  letterSpacing?: number
+  textTransform?: TextTransform
+  paragraphSpacing?: number
+}
+
+/** An existing local Text Style, read back from the file. */
+export type StyleSnapshot = StyleProperties & {
+  id: string
+  /** Tagged by this plugin at creation time, so regeneration knows what is ours. */
+  generated: boolean
+}

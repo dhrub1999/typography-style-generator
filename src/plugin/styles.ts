@@ -2,9 +2,10 @@ import type {
   BindableField,
   GenerateResult,
   StyleBindings,
+  StyleFailure,
   StyleRequest,
 } from '../shared/messages'
-import type { TextTransform } from '../core/types'
+import type { StyleSnapshot, TextTransform } from '../core/types'
 import { faceKey, loadFonts } from './fonts'
 
 /** Namespace for the plugin data that marks a style as ours (SPEC §6, used by regeneration). */
@@ -110,6 +111,70 @@ async function applyBindings(
 async function readExistingStyles(): Promise<Map<string, TextStyle>> {
   const styles = await figma.getLocalTextStylesAsync()
   return new Map(styles.map((style) => [style.name, style]))
+}
+
+/**
+ * Reads every local Text Style into a plain snapshot for the diff (SPEC §6).
+ *
+ * `generated` comes from the plugin data written at creation time, so a
+ * hand-made style is never mistaken for one of ours and so never offered for
+ * deletion.
+ */
+export async function readStyleSnapshots(): Promise<StyleSnapshot[]> {
+  const styles = await figma.getLocalTextStylesAsync()
+  return styles.map((style) => ({
+    id: style.id,
+    name: style.name,
+    family: style.fontName.family,
+    weight: style.fontName.style,
+    size: style.fontSize,
+    // A style set in percent or AUTO has no pixel line height to compare, so it
+    // reads as 0 and shows up as a change — visible rather than silently equal.
+    lineHeight: style.lineHeight.unit === 'PIXELS' ? style.lineHeight.value : 0,
+    letterSpacing: style.letterSpacing.unit === 'PIXELS' ? style.letterSpacing.value : 0,
+    paragraphSpacing: style.paragraphSpacing,
+    textTransform: fromTextCase(style.textCase),
+    generated: style.getPluginData(PLUGIN_DATA_KEY) === PLUGIN_DATA_VALUE,
+  }))
+}
+
+/**
+ * Deletes styles by id (SPEC §6).
+ *
+ * Only ever called with ids the user clicked Delete on. Deletion doesn't undo
+ * cleanly in Figma, so there is deliberately no bulk or automatic path into
+ * here — a style that vanished without being asked for is unrecoverable work.
+ */
+export async function deleteStyles(ids: string[]): Promise<StyleFailure[]> {
+  const failures: StyleFailure[] = []
+  for (const id of ids) {
+    try {
+      const style = await figma.getStyleByIdAsync(id)
+      if (!style) {
+        failures.push({ name: id, reason: 'Style no longer exists' })
+        continue
+      }
+      style.remove()
+    } catch (error) {
+      failures.push({ name: id, reason: describeError(error) })
+    }
+  }
+  return failures
+}
+
+function fromTextCase(textCase: TextCase): TextTransform {
+  switch (textCase) {
+    case 'UPPER':
+      return 'uppercase'
+    case 'LOWER':
+      return 'lowercase'
+    case 'TITLE':
+      return 'capitalize'
+    default:
+      // SMALL_CAPS and friends have no equivalent in the model; treated as
+      // unset so they read as a change rather than being silently preserved.
+      return 'none'
+  }
 }
 
 /**
