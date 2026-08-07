@@ -73,6 +73,7 @@ export function App() {
   const [progress, setProgress] = useState<{ done: number; total: number }>()
   const [result, setResult] = useState<GenerateResult>()
   const [error, setError] = useState<string>()
+  const [warnings, setWarnings] = useState<string[]>([])
 
   const onMessage = useCallback((message: PluginMessage) => {
     switch (message.type) {
@@ -81,6 +82,7 @@ export function App() {
         setVariables(message.variables)
         setRoles(classifyVariables(message.variables).roles)
         setSavedPairing(message.savedPairing)
+        setWarnings(message.warnings)
         break
       case 'styles':
         setExistingStyles(message.styles)
@@ -270,6 +272,13 @@ export function App() {
             <span>{error}</span>
           </div>
         )}
+
+        {warnings.map((warning) => (
+          <div key={warning} className="banner">
+            <span>⚠</span>
+            <span>{warning}</span>
+          </div>
+        ))}
 
         {result && <ResultSummary result={result} onDismiss={() => setResult(undefined)} />}
 

@@ -28,9 +28,17 @@ export function VariableRoles({
     return (
       <div className="section">
         <h2>Variables</h2>
-        <p className="hint">
-          This file has no local STRING or FLOAT variables. Create some, or switch to Manual.
-        </p>
+        <p className="hint">No variables found in this file. Two reasons that usually explains:</p>
+        <ul className="errors">
+          <li className="hint">
+            <strong>They live in a shared library.</strong> Only variables local to this file are
+            read. Open the file that publishes them, or use the JSON source instead.
+          </li>
+          <li className="hint">
+            <strong>They are colours or booleans.</strong> Only text and number variables can
+            describe typography, so nothing else is listed.
+          </li>
+        </ul>
       </div>
     )
   }

@@ -70,7 +70,14 @@ export type GenerateResult = {
 
 /** Plugin → UI. */
 export type PluginMessage =
-  | { type: 'init'; fonts: FontIndex; variables: VariableRow[]; savedPairing: SavedPairing }
+  | {
+      type: 'init'
+      fonts: FontIndex
+      variables: VariableRow[]
+      savedPairing: SavedPairing
+      /** Startup reads that failed. The rest of init is still usable. */
+      warnings: string[]
+    }
   /** The file's current Text Styles. Re-sent after every write, so the diff stays live. */
   | { type: 'styles'; styles: StyleSnapshot[] }
   | { type: 'progress'; done: number; total: number }

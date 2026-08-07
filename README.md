@@ -60,6 +60,8 @@ reference inside it fails the build.
 
 ## Known limits
 
+- **Only variables local to the open file are read.** Variables published from a shared library do
+  not appear in the Variables source. Open the file that publishes them, or use the JSON source.
 - **Variable modes** are out of scope (SPEC §8). Variables are read in each collection's *default*
   mode.
 - **`textTransform` and `paragraphSpacing` do not survive a DTCG export round trip.** DTCG's

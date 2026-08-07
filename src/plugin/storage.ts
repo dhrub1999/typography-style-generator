@@ -8,12 +8,27 @@ import type { SavedPairing } from '../core/pairing'
  * rather than of one designer — with `clientStorage` every teammate opening the
  * same file redoes the same confirmation. Written under a namespace, and only
  * ever this one key.
+ *
+ * The namespace is underscored, not hyphenated: Figma restricts it to
+ * alphanumerics, `_` and `.`, and rejects anything else at the call.
  */
-const NAMESPACE = 'typography-style-generator'
+export const NAMESPACE = 'typography_style_generator'
 const PAIRING_KEY = 'sizeLineHeightMap'
 
+/** Exactly what Figma accepts for a shared-plugin-data namespace. */
+export const VALID_NAMESPACE = /^[A-Za-z0-9_.]+$/
+
 export function readSavedPairing(): SavedPairing {
-  const raw = figma.root.getSharedPluginData(NAMESPACE, PAIRING_KEY)
+  try {
+    return parsePairing(figma.root.getSharedPluginData(NAMESPACE, PAIRING_KEY))
+  } catch {
+    // A stored pairing is an optimisation, never a prerequisite. Losing it costs
+    // one confirmation; letting it throw would cost the whole init message.
+    return {}
+  }
+}
+
+function parsePairing(raw: string): SavedPairing {
   if (!raw) return {}
 
   try {
