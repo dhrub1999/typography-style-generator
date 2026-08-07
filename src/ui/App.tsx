@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { importJson, isJsonImportFailure, type JsonImportResult } from '../core/adapters/json'
 import { parseTokenList } from '../core/adapters/manual'
 import {
   classifyVariables,
@@ -19,7 +20,9 @@ import { NamePattern } from './components/NamePattern'
 import { PreviewList } from './components/PreviewList'
 import { ResultSummary } from './components/ResultSummary'
 import { ScaleEditor } from './components/ScaleEditor'
+import { JsonImport } from './components/JsonImport'
 import { SourcePicker } from './components/SourcePicker'
+import { TokenExport } from './components/TokenExport'
 import { TokenList } from './components/TokenList'
 import { VariableRoles } from './components/VariableRoles'
 import { VariableScaleEditor } from './components/VariableScaleEditor'
@@ -48,6 +51,10 @@ export function App() {
   const [savedPairing, setSavedPairing] = useState<SavedPairing>({})
   /** Pairings changed this session but not yet written to the document. */
   const [overrides, setOverrides] = useState<SavedPairing>({})
+
+  // JSON source
+  const [jsonText, setJsonText] = useState('')
+  const [jsonResult, setJsonResult] = useState<JsonImportResult>()
 
   const [pattern, setPattern] = useState('{family}/{weight}/{step}')
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set())
@@ -113,8 +120,9 @@ export function App() {
         scale: toScaleSteps(pairing),
       }
     }
+    if (jsonResult && !isJsonImportFailure(jsonResult)) return jsonResult.tokens
     return EMPTY_TOKENS
-  }, [source, familiesInput, weightsInput, scale, variables, roles, pairing])
+  }, [source, familiesInput, weightsInput, scale, variables, roles, pairing, jsonResult])
 
   const parsed = useMemo(() => parsePattern(pattern), [pattern])
   const patternValid = !('errors' in parsed)
@@ -204,10 +212,11 @@ export function App() {
           options={[
             { value: 'manual', label: 'Manual' },
             { value: 'variables', label: 'Variables' },
+            { value: 'json', label: 'JSON' },
           ]}
         />
 
-        {source === 'manual' ? (
+        {source === 'manual' && (
           <>
             <TokenList
               label="Font families"
@@ -223,15 +232,17 @@ export function App() {
             />
             <ScaleEditor scale={scale} onChange={setScale} />
           </>
-        ) : (
+        )}
+
+        {source === 'variables' && (
           <>
             <VariableRoles
               variables={variables}
               roles={roles}
               onChange={(id, role) => setRoles((previous) => ({ ...previous, [id]: role }))}
             />
-            <DerivedAxis label="Font families" values={tokens.families} />
-            <DerivedAxis label="Weights" values={tokens.weights} />
+            <DerivedAxis label="Font families" values={tokens.families} from="variables" />
+            <DerivedAxis label="Weights" values={tokens.weights} from="variables" />
             <VariableScaleEditor
               pairing={pairing}
               lineHeightOptions={lineHeightOptions}
@@ -245,6 +256,24 @@ export function App() {
           </>
         )}
 
+        {source === 'json' && (
+          <>
+            <JsonImport
+              text={jsonText}
+              result={jsonResult}
+              onTextChange={setJsonText}
+              onImport={() => setJsonResult(importJson(jsonText))}
+            />
+            {jsonResult && !isJsonImportFailure(jsonResult) && (
+              <>
+                <DerivedAxis label="Font families" values={tokens.families} from="the file" />
+                <DerivedAxis label="Weights" values={tokens.weights} from="the file" />
+                <ScaleEditor scale={tokens.scale} readOnly />
+              </>
+            )}
+          </>
+        )}
+
         <NamePattern pattern={pattern} onChange={setPattern} sample={styles[0]} />
 
         <PreviewList
@@ -254,6 +283,8 @@ export function App() {
           onToggle={toggle}
           onSetAll={setAll}
         />
+
+        <TokenExport tokens={tokens} />
       </div>
 
       <footer className="footer">
@@ -277,13 +308,15 @@ export function App() {
   )
 }
 
-/** Read-only axis display for the Variables source — the values come from tokens. */
-function DerivedAxis({ label, values }: { label: string; values: string[] }) {
+/** Read-only axis display for the sources that own their values. */
+function DerivedAxis({ label, values, from }: { label: string; values: string[]; from: string }) {
   return (
     <div className="section">
       <div className="row spread">
         <label>{label}</label>
-        <span className="hint">{values.length} from variables</span>
+        <span className="hint">
+          {values.length} from {from}
+        </span>
       </div>
       {values.length > 0 ? (
         <div className="presets">
