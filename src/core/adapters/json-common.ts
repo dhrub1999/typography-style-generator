@@ -1,4 +1,3 @@
-import { pairSizesToLineHeights } from '../pairing'
 import type { ScaleStep, TokenSet } from '../types'
 
 /**
@@ -122,18 +121,41 @@ export function parseDimension(value: unknown): number | undefined {
 /**
  * Reads a line height as pixels, which needs the font size for context.
  *
- * DTCG types `lineHeight` as a unitless multiplier while most real files use a
- * dimension, and the two are indistinguishable by type alone. A bare number
- * below 4 is read as a multiplier: no design system sets 1.5px leading, and
- * none sets a 4× multiplier, so the two ranges don't overlap in practice.
+ * Everything resolves to a **percentage of the font size**, which is what the
+ * model stores. A file can express line height three ways and all three land in
+ * the same unit:
+ *
+ *   `1.5`     multiplier          → 150
+ *   `"150%"`  percentage          → 150
+ *   `"24px"`  absolute, at 16px   → 150
+ *
+ * DTCG types it as a unitless multiplier while most real files use a dimension,
+ * and the two are indistinguishable by type alone. A bare number below 4 is read
+ * as a multiplier: no design system sets 1.5px leading, and none sets a 4×
+ * multiplier, so the ranges don't overlap in practice.
  */
-export function parseLineHeight(value: unknown, fontSize: number): number | undefined {
-  if (typeof value === 'number' && value > 0 && value < 4) return round(value * fontSize)
+export function parseLineHeightPercent(value: unknown, fontSize: number): number | undefined {
+  if (typeof value === 'string') {
+    const percent = value.trim().match(/^(-?[\d.]+)\s*%$/)
+    if (percent) return round(Number(percent[1]))
+  }
+
+  const multiplier = asMultiplier(value)
+  if (multiplier !== undefined) return round(multiplier * 100)
+
+  // Absolute length: only meaningful as a proportion of the size it sits on.
+  const absolute = parseDimension(value)
+  if (absolute === undefined || fontSize <= 0) return undefined
+  return round((absolute / fontSize) * 100)
+}
+
+function asMultiplier(value: unknown): number | undefined {
+  if (typeof value === 'number') return value > 0 && value < 4 ? value : undefined
   if (typeof value === 'string' && /^-?[\d.]+$/.test(value.trim())) {
     const amount = Number(value)
-    if (amount > 0 && amount < 4) return round(amount * fontSize)
+    return amount > 0 && amount < 4 ? amount : undefined
   }
-  return parseDimension(value)
+  return undefined
 }
 
 function round(value: number): number {
@@ -202,9 +224,9 @@ export function toFontFamily(value: unknown): string | undefined {
  * Reduces flattened tokens to a `TokenSet`.
  *
  * Composite typography tokens win when present: they state the size and line
- * height that actually belong together, which is the ambiguity SPEC §2.1 exists
- * to resolve. Only when a file has none does this fall back to pairing loose
- * primitives, reusing the same engine as the Variables source.
+ * height that belong together, so the proportion between them is known exactly.
+ * A primitives-only file has no such statement, and rather than guessing which
+ * leading token goes with which size, line height is simply left AUTO.
  */
 export function reduceTokens(tokens: FlatToken[]): ImportSuccess {
   const composites = tokens.filter((token) => token.kind === 'typography')
@@ -236,25 +258,29 @@ function fromComposites(composites: FlatToken[]): ImportSuccess {
       continue
     }
 
-    const lineHeight = parseLineHeight(token.value.lineHeight, size)
-    if (lineHeight === undefined) {
-      warnings.push({
-        path: token.path,
-        message: `Could not read lineHeight; falling back to ${size}px`,
-      })
+    // Absent line height stays absent: AUTO is a better answer than a number
+    // this file never stated.
+    const lineHeightPercent =
+      token.value.lineHeight === undefined
+        ? undefined
+        : parseLineHeightPercent(token.value.lineHeight, size)
+
+    if (token.value.lineHeight !== undefined && lineHeightPercent === undefined) {
+      warnings.push({ path: token.path, message: 'Could not read lineHeight; left as automatic' })
     }
 
     const letterSpacing = parseDimension(token.value.letterSpacing)
     const step: ScaleStep = {
+      id: token.path,
       name: stripPrefix(token.path, prefix),
       size,
-      lineHeight: lineHeight ?? size,
+      ...(lineHeightPercent !== undefined && { lineHeightPercent }),
       ...(letterSpacing !== undefined && letterSpacing !== 0 && { letterSpacing }),
     }
 
     // Two composites differing only by family or weight describe one scale step;
     // the product puts those axes back.
-    const key = `${step.size}/${step.lineHeight}/${step.letterSpacing ?? 0}`
+    const key = `${step.size}/${step.lineHeightPercent ?? 'auto'}/${step.letterSpacing ?? 0}`
     if (!scale.has(key)) scale.set(key, step)
   }
 
@@ -268,10 +294,10 @@ function fromPrimitives(tokens: FlatToken[]): ImportSuccess {
   const warnings: ImportIssue[] = []
   const families: string[] = []
   const weights: string[] = []
-  const sizes: { id: string; name: string; value: number }[] = []
-  const lineHeights: { id: string; name: string; value: number }[] = []
+  const sizes: { path: string; value: number }[] = []
   /** Keyed by path tail, so `letterSpacing.caps` finds `fontSize.caps`. */
   const letterSpacings = new Map<string, number>()
+  const lineHeightPercents = new Map<string, unknown>()
 
   for (const token of tokens) {
     switch (token.kind) {
@@ -293,49 +319,42 @@ function fromPrimitives(tokens: FlatToken[]): ImportSuccess {
       case 'fontSize': {
         const size = parseDimension(token.value)
         if (size === undefined) warnings.push({ path: token.path, message: 'Could not read size' })
-        else sizes.push({ id: token.path, name: token.path, value: size })
+        else sizes.push({ path: token.path, value: size })
         break
       }
       case 'lineHeight': {
-        const value = parseDimension(token.value)
-        if (value === undefined) {
-          warnings.push({
-            path: token.path,
-            message: 'Line height is a bare multiplier with no size to apply it to',
-          })
-        } else {
-          lineHeights.push({ id: token.path, name: token.path, value })
-        }
+        // Held raw and resolved per step below, since turning it into a
+        // percentage needs the size it belongs to.
+        lineHeightPercents.set(pathTail(token.path), token.value)
         break
       }
     }
   }
 
-  const pairing = pairSizesToLineHeights(sizes, lineHeights)
-  if (pairing.hasInferred) {
-    warnings.push({
-      path: '',
-      message:
-        'This file has no composite typography tokens, so some sizes were paired with line heights by sorted order. Check the scale before generating.',
-    })
-  }
-
-  const prefix = commonPathPrefix(sizes.map((size) => size.name))
+  const prefix = commonPathPrefix(sizes.map((size) => size.path))
   return {
     tokens: {
       families: [...new Set(families)],
       weights: [...new Set(weights)],
-      scale: pairing.steps.map((step) => {
-        const letterSpacing = letterSpacings.get(pathTail(step.sizeVar.name))
-        return {
-          name: stripPrefix(step.sizeVar.name, prefix),
-          size: step.sizeVar.value,
-          lineHeight: step.lineHeightVar?.value ?? step.sizeVar.value,
-          // 0 is Figma's default, so it carries no information — treated as
-          // absent on both sides of the round trip rather than half of each.
-          ...(letterSpacing !== undefined && letterSpacing !== 0 && { letterSpacing }),
-        }
-      }),
+      scale: sizes
+        .sort((a, b) => a.value - b.value)
+        .map((size) => {
+          const tail = pathTail(size.path)
+          const letterSpacing = letterSpacings.get(tail)
+          // Matched by name only. A leading token whose name doesn't line up
+          // with a size is left out rather than paired by position — that guess
+          // is what produced 14px text on 32px leading.
+          const lineHeightPercent = parseLineHeightPercent(lineHeightPercents.get(tail), size.value)
+          return {
+            id: size.path,
+            name: stripPrefix(size.path, prefix),
+            size: size.value,
+            ...(lineHeightPercent !== undefined && { lineHeightPercent }),
+            // 0 is Figma's default, so it carries no information — treated as
+            // absent on both sides of the round trip rather than half of each.
+            ...(letterSpacing !== undefined && letterSpacing !== 0 && { letterSpacing }),
+          }
+        }),
     },
     warnings,
   }

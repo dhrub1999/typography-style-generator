@@ -29,8 +29,8 @@
   --border-strong: var(--figma-color-border-strong, #767676);
   --border-brand: var(--figma-color-border-brand-strong, #0d99ff);
 
-  --radius: 5px;
-  --gap: 8px;
+  --radius: 4px;
+  --gap: 6px;
 }
 
 * {
@@ -46,8 +46,11 @@ body,
 body {
   margin: 0;
   font-family: var(--font-ui);
+  /* Figma's own UI sits at 11px. The panel is dense by nature — long variable
+     lists, long style lists — so rows are tightened rather than the type shrunk
+     below what stays comfortably readable. */
   font-size: 11px;
-  line-height: 16px;
+  line-height: 15px;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -68,7 +71,7 @@ body {
 }
 
 h1 {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   margin: 0;
 }
@@ -84,16 +87,16 @@ h2 {
 .panel {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .footer {
   flex-shrink: 0;
   border-top: 1px solid var(--border);
-  padding: 8px 12px;
+  padding: 6px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -131,7 +134,7 @@ select {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 3px 6px;
 }
 
 input[type='text']:focus,
@@ -155,8 +158,10 @@ input[type='number']::-webkit-inner-spin-button {
 
 textarea {
   font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 14px;
   resize: vertical;
-  min-height: 120px;
+  min-height: 96px;
 }
 
 label {
@@ -170,7 +175,7 @@ button {
   font-weight: 500;
   border-radius: var(--radius);
   border: 1px solid transparent;
-  padding: 5px 12px;
+  padding: 4px 10px;
   cursor: pointer;
   background: transparent;
   color: var(--text);
@@ -220,6 +225,7 @@ button:disabled {
 
 .mono {
   font-family: var(--font-mono);
+  font-size: 10px;
 }
 
 .danger {
@@ -237,7 +243,7 @@ button:disabled {
 
 .header {
   flex-shrink: 0;
-  padding: 12px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -259,7 +265,7 @@ button:disabled {
 }
 
 .chip {
-  padding: 3px 8px;
+  padding: 2px 7px;
   border: 1px solid var(--border);
   border-radius: 99px;
   color: var(--text-secondary);
@@ -286,15 +292,16 @@ table.scale th {
   text-align: left;
   font-weight: 500;
   color: var(--text-secondary);
-  padding: 0 4px 4px 0;
+  padding: 0 4px 3px 0;
+  white-space: nowrap;
 }
 
 table.scale th.numeric {
-  width: 76px;
+  width: 62px;
 }
 
 table.scale td {
-  padding: 0 4px 4px 0;
+  padding: 0 4px 2px 0;
 }
 
 table.scale td:last-child,
@@ -311,8 +318,18 @@ ul.preview {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  max-height: 260px;
+  max-height: 240px;
   overflow-y: auto;
+}
+
+/* A real token file has dozens of variables. Without a cap the roles table
+   pushes everything below it off the bottom of the panel. */
+.roles-scroll {
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 6px;
 }
 
 .preview-row + .preview-row {
@@ -322,8 +339,8 @@ ul.preview {
 .preview-row label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: 6px;
+  padding: 2px 8px;
   color: var(--text);
   cursor: pointer;
 }
@@ -401,7 +418,7 @@ ul.preview {
 
 .segment {
   flex: 1;
-  padding: 4px 8px;
+  padding: 3px 8px;
   color: var(--text-secondary);
   border-radius: 3px;
 }
@@ -424,7 +441,7 @@ table.roles {
 }
 
 table.roles td {
-  padding: 2px 4px 2px 0;
+  padding: 1px 4px 1px 0;
   vertical-align: middle;
 }
 
@@ -447,7 +464,7 @@ table.roles tr.muted .roles-value {
 }
 
 .roles-select {
-  width: 110px;
+  width: 92px;
 }
 
 table.scale td.numeric,
@@ -531,7 +548,7 @@ ul.orphans li {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 4px 4px 8px;
+  padding: 2px 4px 2px 8px;
 }
 
 ul.orphans li + li {

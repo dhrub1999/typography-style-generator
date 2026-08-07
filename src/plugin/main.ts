@@ -1,6 +1,5 @@
 import type { PluginMessage, UiMessage } from '../shared/messages'
 import { readFontIndex } from './fonts'
-import { readSavedPairing, writeSavedPairing } from './storage'
 import { deleteStyles, generateStyles, readStyleSnapshots } from './styles'
 import { readVariableRows } from './variables'
 
@@ -13,9 +12,9 @@ function post(message: PluginMessage): void {
 /**
  * Runs one startup read, falling back to `empty` and recording why.
  *
- * Startup reads are independent: fonts still work without variables, variables
- * still work without a saved pairing. Failing the lot because one of them threw
- * hides the working parts and points the user at the wrong problem.
+ * Startup reads are independent: fonts still work without variables, and the
+ * style snapshot still works without either. Failing the lot because one of them
+ * threw hides the working parts and points the user at the wrong problem.
  */
 async function attempt<T>(
   label: string,
@@ -41,17 +40,12 @@ figma.ui.onmessage = async (message: UiMessage) => {
         const warnings: string[] = []
         const fonts = await attempt('fonts', warnings, readFontIndex, {})
         const variables = await attempt('variables', warnings, readVariableRows, [])
-        const savedPairing = await attempt('saved pairing', warnings, readSavedPairing, {})
 
-        post({ type: 'init', fonts, variables, savedPairing, warnings })
+        post({ type: 'init', fonts, variables, warnings })
         post({
           type: 'styles',
           styles: await attempt('text styles', warnings, readStyleSnapshots, []),
         })
-        break
-      }
-      case 'save-pairing': {
-        writeSavedPairing(message.pairing)
         break
       }
       case 'generate': {

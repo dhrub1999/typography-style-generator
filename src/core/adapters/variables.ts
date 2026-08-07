@@ -1,12 +1,15 @@
-import { pairSizesToLineHeights, type NumericVariable, type PairingResult, type SavedPairing } from '../pairing'
+import type { ScaleStep } from '../types'
 
 /**
  * The Figma Variables adapter (SPEC §2).
  *
  * Primitive collections don't say what a variable is *for*, so classification is
  * a suggestion, not a verdict: this module proposes which variables look like
- * families, weights, sizes and line heights, and the UI lets the user move any of
- * them. Only the user's final choice reaches `pairVariables`.
+ * families, weights and sizes, and the UI lets the user move any of them.
+ *
+ * There is no line-height role. Line height is a percentage the user sets per
+ * step, so there is no second list of numbers to match sizes against — which is
+ * what used to force a guess.
  */
 
 /** One local Variable, flattened and resolved in its collection's default mode. */
@@ -19,7 +22,7 @@ export type VariableRow = {
   value: string | number
 }
 
-export type VariableRole = 'family' | 'weight' | 'size' | 'lineHeight' | 'unassigned'
+export type VariableRole = 'family' | 'weight' | 'size' | 'unassigned'
 
 /** Suggested role per variable id, plus the buckets in display order. */
 export type Classification = {
@@ -28,9 +31,12 @@ export type Classification = {
   numbers: VariableRow[]
 }
 
-// Order matters: `line-height` contains "height" but also has to beat the size
-// rules, and `font-size` contains "size" but must not be read as a family. Each
-// list is tried in sequence and the first hit wins.
+// Order matters: `font-size` contains "size" but must not be read as a family.
+// Each list is tried in sequence and the first hit wins.
+//
+// Line-height variables are still recognised — only so they can be *excluded*.
+// They are numbers that look exactly like sizes, and silently classifying a
+// leading token as a font size would put 24px and 32px steps in the scale.
 const LINE_HEIGHT_HINTS = [/leading/, /line\s*height/, /lineheight/, /\blh\b/]
 const SIZE_HINTS = [/font\s*size/, /fontsize/, /\bsize\b/, /\btext\b/, /\btype\s*scale\b/]
 const FAMILY_HINTS = [/family/, /typeface/, /\bfont\b/]
@@ -59,7 +65,9 @@ function suggestRole(row: VariableRow): VariableRole {
   const haystack = `${row.collectionName}/${row.name}`.toLowerCase().replace(/[-_]/g, ' ')
 
   if (row.resolvedType === 'FLOAT') {
-    if (LINE_HEIGHT_HINTS.some((hint) => hint.test(haystack))) return 'lineHeight'
+    // Left unassigned rather than treated as a size: a leading token would
+    // otherwise land in the scale as a 24px or 32px step.
+    if (LINE_HEIGHT_HINTS.some((hint) => hint.test(haystack))) return 'unassigned'
     if (SIZE_HINTS.some((hint) => hint.test(haystack))) return 'size'
     return 'unassigned'
   }
@@ -86,23 +94,26 @@ export function stringValues(rows: VariableRow[]): string[] {
   return [...seen]
 }
 
-export function toNumericVariables(rows: VariableRow[]): NumericVariable[] {
-  return rows
-    .filter((row) => typeof row.value === 'number')
-    .map((row) => ({ id: row.id, name: row.name, value: row.value as number }))
-}
-
-/** Runs the SPEC §2.1 pairing over the user's chosen size and line-height sets. */
-export function pairVariables(
+/**
+ * The scale, straight from the size variables — ascending, one step each.
+ *
+ * The step id *is* the variable id, which is what lets the binding index and
+ * anything else that references a step survive a rename or a reorder.
+ */
+export function variableScale(
   rows: VariableRow[],
   roles: Record<string, VariableRole>,
-  saved: SavedPairing,
-): PairingResult {
-  return pairSizesToLineHeights(
-    toNumericVariables(rowsWithRole(rows, roles, 'size')),
-    toNumericVariables(rowsWithRole(rows, roles, 'lineHeight')),
-    saved,
-  )
+): ScaleStep[] {
+  return rowsWithRole(rows, roles, 'size')
+    .filter((row) => typeof row.value === 'number')
+    .map((row) => ({ id: row.id, name: shortName(row.name), size: row.value as number }))
+    .sort((a, b) => a.size - b.size)
+}
+
+/** `fonts/font-sizes/base-sm` → `base-sm`. The leading path is the category. */
+function shortName(name: string): string {
+  const segments = name.split('/')
+  return segments[segments.length - 1] || name
 }
 
 /**
@@ -118,21 +129,18 @@ export function pairVariables(
 export type BindingIndex = {
   familyByValue: Record<string, string>
   weightByValue: Record<string, string>
-  /** Parallel to the pairing's steps, and so to the generated scale. */
-  sizeByStep: string[]
-  lineHeightByStep: (string | undefined)[]
+  /** Step ids that are variable ids — everything in `variableScale`. */
+  sizeStepIds: ReadonlySet<string>
 }
 
 export function buildBindingIndex(
   rows: VariableRow[],
   roles: Record<string, VariableRole>,
-  pairing: PairingResult,
 ): BindingIndex {
   return {
     familyByValue: idsByValue(rowsWithRole(rows, roles, 'family')),
     weightByValue: idsByValue(rowsWithRole(rows, roles, 'weight')),
-    sizeByStep: pairing.steps.map((step) => step.sizeVar.id),
-    lineHeightByStep: pairing.steps.map((step) => step.lineHeightVar?.id),
+    sizeStepIds: new Set(rowsWithRole(rows, roles, 'size').map((row) => row.id)),
   }
 }
 

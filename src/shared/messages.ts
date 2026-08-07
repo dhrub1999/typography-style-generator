@@ -1,5 +1,4 @@
 import type { VariableRow } from '../core/adapters/variables'
-import type { SavedPairing } from '../core/pairing'
 import type { StyleProperties, StyleSnapshot } from '../core/types'
 
 export type { StyleSnapshot, VariableRow }
@@ -19,16 +18,13 @@ export type FontIndex = Record<string, string[]>
  * Text-style fields Figma can bind to a variable.
  *
  * This is `VariableBindableTextField` narrowed to what this plugin writes.
+ *
  * `fontWeight` is deliberately absent: it binds a *numeric* weight, and the
- * model works in Figma font style names, which is `fontStyle`.
+ * model works in Figma font style names, which is `fontStyle`. So is
+ * `lineHeight` — that is a percentage of the font size, not a value any
+ * variable holds.
  */
-export type BindableField =
-  | 'fontFamily'
-  | 'fontStyle'
-  | 'fontSize'
-  | 'lineHeight'
-  | 'letterSpacing'
-  | 'paragraphSpacing'
+export type BindableField = 'fontFamily' | 'fontStyle' | 'fontSize'
 
 /** Variable id per field, when the source is Figma Variables (SPEC §5). */
 export type StyleBindings = Partial<Record<BindableField, string>>
@@ -74,7 +70,6 @@ export type PluginMessage =
       type: 'init'
       fonts: FontIndex
       variables: VariableRow[]
-      savedPairing: SavedPairing
       /** Startup reads that failed. The rest of init is still usable. */
       warnings: string[]
     }
@@ -88,8 +83,6 @@ export type PluginMessage =
 export type UiMessage =
   | { type: 'ui-ready' }
   | { type: 'generate'; styles: StyleRequest[] }
-  /** Written when the user confirms the scale editor, so guesswork happens once. */
-  | { type: 'save-pairing'; pairing: SavedPairing }
   /** Orphan removal. Only ever ids the user clicked Delete on, one row at a time. */
   | { type: 'delete-styles'; ids: string[] }
   | { type: 'resize'; width: number; height: number }

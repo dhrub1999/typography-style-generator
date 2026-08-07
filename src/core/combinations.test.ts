@@ -6,12 +6,12 @@ const tokens: TokenSet = {
   families: ['Inter', 'Poppins'],
   weights: ['Regular', 'Medium', 'SemiBold', 'Bold'],
   scale: [
-    { name: 'xs', size: 12, lineHeight: 16 },
-    { name: 'sm', size: 14, lineHeight: 20 },
-    { name: 'md', size: 16, lineHeight: 24 },
-    { name: 'lg', size: 20, lineHeight: 28 },
-    { name: 'xl', size: 24, lineHeight: 32 },
-    { name: '2xl', size: 32, lineHeight: 40 },
+    { id: 'xs', name: 'xs', size: 12, lineHeightPercent: 133 },
+    { id: 'sm', name: 'sm', size: 14, lineHeightPercent: 143 },
+    { id: 'md', name: 'md', size: 16, lineHeightPercent: 150 },
+    { id: 'lg', name: 'lg', size: 20, lineHeightPercent: 140 },
+    { id: 'xl', name: 'xl', size: 24, lineHeightPercent: 133 },
+    { id: '2xl', name: '2xl', size: 32, lineHeightPercent: 125 },
   ],
 }
 
@@ -21,13 +21,19 @@ describe('buildCandidates', () => {
     expect(countCombinations(tokens)).toBe(48)
   })
 
-  it('never pairs a size with a line height from another step', () => {
+  it('carries the whole step, so line height can never come from another size', () => {
     for (const candidate of buildCandidates(tokens)) {
       expect(candidate.step).toBe(tokens.scale[candidate.stepIndex])
     }
-    // 14px text on 32px leading is the failure this model rules out.
-    const sizes = buildCandidates(tokens).map((c) => `${c.step.size}/${c.step.lineHeight}`)
-    expect(new Set(sizes)).toEqual(new Set(['12/16', '14/20', '16/24', '20/28', '24/32', '32/40']))
+    const pairs = buildCandidates(tokens).map((c) => `${c.step.size}/${c.step.lineHeightPercent}`)
+    expect(new Set(pairs)).toEqual(
+      new Set(['12/133', '14/143', '16/150', '20/140', '24/133', '32/125']),
+    )
+  })
+
+  it('leaves a step with no line height on auto rather than inventing one', () => {
+    const auto = buildCandidates({ ...tokens, scale: [{ id: 'a', size: 16 }] })
+    expect(auto[0].step.lineHeightPercent).toBeUndefined()
   })
 
   it('gives every combination a unique key', () => {

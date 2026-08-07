@@ -11,7 +11,7 @@ function parsed(pattern: string): ParsedPattern {
 }
 
 function candidate(overrides: Partial<StyleCandidate> = {}): StyleCandidate {
-  const step: ScaleStep = { name: 'xs', size: 12, lineHeight: 16 }
+  const step: ScaleStep = { id: 'xs', name: 'xs', size: 12, lineHeightPercent: 133 }
   return { key: 'k', family: 'Inter', weight: 'Regular', step, stepIndex: 0, ...overrides }
 }
 
@@ -71,41 +71,46 @@ describe('parsePattern', () => {
 
 describe('formatName', () => {
   it('renders the SPEC §3 preset examples', () => {
-    const c = candidate({ step: { name: undefined, size: 14, lineHeight: 20 } })
+    const c = candidate({ step: { id: 'x', name: undefined, size: 14, lineHeightPercent: 143 } })
     expect(formatName(parsed('{family}/{weight}/{step}'), c)).toBe('Inter/Regular/14')
     expect(formatName(parsed('{weight} {step}'), c)).toBe('Regular 14')
     expect(formatName(parsed('Typography/{family}/{weight}/{step}'), c)).toBe('Typography/Inter/Regular/14')
   })
 
   it('applies case filters', () => {
-    const c = candidate({ step: { name: 'xs', size: 12, lineHeight: 16 } })
+    const c = candidate({ step: { id: 'xs', name: 'xs', size: 12, lineHeightPercent: 133 } })
     expect(formatName(parsed('{family|lower}'), c)).toBe('inter')
     expect(formatName(parsed('{step|upper}'), c)).toBe('XS')
     expect(formatName(parsed('{step|capitalize}'), c)).toBe('Xs')
   })
 
   it('exposes size and lineHeight separately from step', () => {
-    const c = candidate({ step: { name: 'md', size: 16, lineHeight: 24 } })
-    expect(formatName(parsed('{step} {size}/{lineHeight}'), c)).toBe('md 16/24')
+    const c = candidate({ step: { id: 'md', name: 'md', size: 16, lineHeightPercent: 150 } })
+    expect(formatName(parsed('{step} {size}/{lineHeight}'), c)).toBe('md 16/150')
+  })
+
+  it('renders a step left on automatic line height as "auto"', () => {
+    const c = candidate({ step: { id: 'md', name: 'md', size: 16 } })
+    expect(formatName(parsed('{size}/{lineHeight}'), c)).toBe('16/auto')
   })
 
   it('keeps a slash inside a step name so it nests as a folder', () => {
-    const c = candidate({ step: { name: 'Heading/H4', size: 20, lineHeight: 28 } })
+    const c = candidate({ step: { id: 'Heading/H4', name: 'Heading/H4', size: 20, lineHeightPercent: 140 } })
     expect(formatName(parsed('{family}/{step}'), c)).toBe('Inter/Heading/H4')
   })
 })
 
 describe('stepLabel', () => {
   it('falls back to the size when no name is given', () => {
-    expect(stepLabel({ size: 14, lineHeight: 20 })).toBe('14')
+    expect(stepLabel({ id: 'x', size: 14, lineHeightPercent: 143 })).toBe('14')
   })
 
   it('falls back to the size when the name is only whitespace', () => {
-    expect(stepLabel({ name: '   ', size: 14, lineHeight: 20 })).toBe('14')
+    expect(stepLabel({ id: '   ', name: '   ', size: 14, lineHeightPercent: 143 })).toBe('14')
   })
 
   it('prefers the name when present', () => {
-    expect(stepLabel({ name: 'sm', size: 14, lineHeight: 20 })).toBe('sm')
+    expect(stepLabel({ id: 'sm', name: 'sm', size: 14, lineHeightPercent: 143 })).toBe('sm')
   })
 })
 
@@ -128,8 +133,8 @@ describe('formatNames', () => {
         families: ['Inter'],
         weights: ['Regular', 'Bold'],
         scale: [
-          { name: 'xs', size: 12, lineHeight: 16 },
-          { name: 'sm', size: 14, lineHeight: 20 },
+          { id: 'xs', name: 'xs', size: 12, lineHeightPercent: 133 },
+          { id: 'sm', name: 'sm', size: 14, lineHeightPercent: 143 },
         ],
       }),
     )

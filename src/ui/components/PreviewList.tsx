@@ -101,7 +101,8 @@ export function PreviewList({
                   <span className="tag tag-warning">duplicate</span>
                 )}
                 <span className="preview-metrics hint mono">
-                  {style.step.size}/{style.step.lineHeight}
+                  {style.step.size}
+                  {style.step.lineHeightPercent !== undefined && `/${style.step.lineHeightPercent}%`}
                 </span>
               </label>
             </li>

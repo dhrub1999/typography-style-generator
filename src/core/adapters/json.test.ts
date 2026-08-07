@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { importJson, isJsonImportFailure, type JsonImportSuccess } from './json'
-import { parseDimension, parseLineHeight, toFontFamily, toFontStyleName } from './json-common'
+import { parseDimension, parseLineHeightPercent, toFontFamily, toFontStyleName } from './json-common'
 import { commonPathPrefix } from './json-common'
 
 function ok(text: string): JsonImportSuccess {
@@ -39,19 +39,30 @@ describe('parseDimension', () => {
   })
 })
 
-describe('parseLineHeight', () => {
+describe('parseLineHeightPercent', () => {
   it('reads a bare number under 4 as a multiplier', () => {
-    expect(parseLineHeight(1.5, 16)).toBe(24)
-    expect(parseLineHeight('1.5', 16)).toBe(24)
+    expect(parseLineHeightPercent(1.5, 16)).toBe(150)
+    expect(parseLineHeightPercent('1.5', 16)).toBe(150)
   })
 
-  it('reads anything with a unit as an absolute dimension', () => {
-    expect(parseLineHeight('24px', 16)).toBe(24)
-    expect(parseLineHeight({ value: 24, unit: 'px' }, 16)).toBe(24)
+  it('reads an explicit percentage as itself', () => {
+    expect(parseLineHeightPercent('150%', 16)).toBe(150)
+    expect(parseLineHeightPercent('120 %', 20)).toBe(120)
   })
 
-  it('reads a bare number of 4 or more as pixels', () => {
-    expect(parseLineHeight(24, 16)).toBe(24)
+  it('converts an absolute length against the size it sits on', () => {
+    expect(parseLineHeightPercent('24px', 16)).toBe(150)
+    expect(parseLineHeightPercent({ value: 24, unit: 'px' }, 16)).toBe(150)
+    expect(parseLineHeightPercent(24, 16)).toBe(150)
+  })
+
+  it('returns undefined when there is nothing to read', () => {
+    expect(parseLineHeightPercent(undefined, 16)).toBeUndefined()
+    expect(parseLineHeightPercent('normal', 16)).toBeUndefined()
+  })
+
+  it('returns undefined rather than dividing by a missing size', () => {
+    expect(parseLineHeightPercent('24px', 0)).toBeUndefined()
   })
 })
 
@@ -150,8 +161,8 @@ describe('importJson — DTCG composite tokens', () => {
     const { tokens } = ok(file)
     // Every token sits under typography.body, so that whole prefix is noise.
     expect(tokens.scale).toEqual([
-      { name: 'sm', size: 14, lineHeight: 20 },
-      { name: 'md', size: 16, lineHeight: 24 },
+      { id: 'typography.body.sm', name: 'sm', size: 14, lineHeightPercent: 142.86 },
+      { id: 'typography.body.md', name: 'md', size: 16, lineHeightPercent: 150 },
     ])
   })
 
@@ -201,7 +212,7 @@ describe('importJson — DTCG composite tokens', () => {
 })
 
 describe('importJson — DTCG primitives only', () => {
-  it('falls back to pairing loose primitives by name', () => {
+  it('matches loose primitives by name', () => {
     const file = JSON.stringify({
       fontFamily: { sans: { $type: 'fontFamily', $value: 'Inter' } },
       fontWeight: { regular: { $type: 'fontWeight', $value: 'Regular' } },
@@ -210,19 +221,21 @@ describe('importJson — DTCG primitives only', () => {
     })
     const { tokens, warnings } = ok(file)
     expect(tokens.scale).toEqual([
-      { name: 'sm', size: 14, lineHeight: 20 },
-      { name: 'md', size: 16, lineHeight: 24 },
+      { id: 'fontSize.sm', name: 'sm', size: 14, lineHeightPercent: 142.86 },
+      { id: 'fontSize.md', name: 'md', size: 16, lineHeightPercent: 150 },
     ])
     expect(warnings).toEqual([])
   })
 
-  it('warns when primitives had to be paired by sorted order', () => {
+  it('leaves a size on auto when no leading token shares its name', () => {
+    // Pairing these by sorted order is exactly what used to produce a 14px step
+    // on 32px leading. Auto is the honest answer when the file never said.
     const file = JSON.stringify({
       fontSize: { $type: 'dimension', alpha: { $value: '14px' }, beta: { $value: '16px' } },
       lineHeight: { $type: 'dimension', gamma: { $value: '20px' }, delta: { $value: '24px' } },
     })
-    const { warnings } = ok(file)
-    expect(warnings.some((w) => w.message.includes('sorted order'))).toBe(true)
+    const { tokens } = ok(file)
+    expect(tokens.scale.every((step) => step.lineHeightPercent === undefined)).toBe(true)
   })
 })
 
@@ -252,7 +265,9 @@ describe('importJson — Tokens Studio', () => {
     expect(format).toBe('tokens-studio')
     expect(tokens.families).toEqual(['Inter'])
     expect(tokens.weights).toEqual(['Medium'])
-    expect(tokens.scale).toEqual([{ name: 'body', size: 16, lineHeight: 24, letterSpacing: 0.5 }])
+    expect(tokens.scale).toEqual([
+      { id: 'typography.body', name: 'body', size: 16, lineHeightPercent: 150, letterSpacing: 0.5 },
+    ])
   })
 
   it('ignores $metadata and $themes', () => {

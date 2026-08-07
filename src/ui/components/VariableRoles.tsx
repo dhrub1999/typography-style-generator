@@ -5,7 +5,6 @@ const ROLE_LABELS: { value: VariableRole; label: string }[] = [
   { value: 'family', label: 'Family' },
   { value: 'weight', label: 'Weight' },
   { value: 'size', label: 'Size' },
-  { value: 'lineHeight', label: 'Line height' },
 ]
 
 /**
@@ -54,8 +53,9 @@ export function VariableRoles({
         </span>
       </div>
 
-      <table className="roles">
-        <tbody>
+      <div className="roles-scroll">
+        <table className="roles">
+          <tbody>
           {variables.map((row) => {
             const role = roles[row.id] ?? 'unassigned'
             return (
@@ -76,7 +76,7 @@ export function VariableRoles({
                       (option) =>
                         option.value === 'unassigned' ||
                         (row.resolvedType === 'FLOAT'
-                          ? option.value === 'size' || option.value === 'lineHeight'
+                          ? option.value === 'size'
                           : option.value === 'family' || option.value === 'weight'),
                     ).map((option) => (
                       <option key={option.value} value={option.value}>
@@ -88,8 +88,9 @@ export function VariableRoles({
               </tr>
             )
           })}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

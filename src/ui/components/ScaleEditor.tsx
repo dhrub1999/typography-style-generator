@@ -2,19 +2,19 @@ import { useState } from 'react'
 import type { ScaleStep, TextTransform } from '../../core/types'
 
 /**
- * The typography scale editor.
+ * The typography scale editor — the source of truth for what gets generated.
  *
- * SPEC §2.1: this is the source of truth. Auto-pairing from Variables only
- * reduces manual setup; nothing is generated without a pass through here.
+ * Leading is a **percentage of the font size**, and blank means Figma's AUTO.
+ * Auto is the default on purpose: it is what a typeface's own metrics give you,
+ * and it is right far more often than any number this plugin could invent.
  *
  * Letter spacing, text transform and paragraph spacing are optional per-step
  * fields (SPEC §8): absent by default, applied only when specified. They sit
  * behind a toggle so the common case stays three columns wide.
  *
- * A blank cell resolves to Figma's default when written — 0, or ORIGINAL case —
- * so clearing a value on a step that already generated a style resets that style
- * on the next run rather than leaving the old value behind. Blank and 0 reach
- * the same place; blank just says the tokens don't specify it.
+ * For those three, a blank cell resolves to Figma's default when written — 0, or
+ * ORIGINAL case — so clearing a value resets the style on the next run rather
+ * than leaving the old one behind.
  */
 const TRANSFORMS: { value: TextTransform | ''; label: string }[] = [
   { value: '', label: '—' },
@@ -49,7 +49,7 @@ export function ScaleEditor({
     const last = scale[scale.length - 1]
     emit([
       ...scale,
-      { name: '', size: last ? last.size + 4 : 16, lineHeight: last ? last.lineHeight + 4 : 24 },
+      { id: `step-${Date.now()}-${scale.length}`, name: '', size: last ? last.size + 4 : 16 },
     ])
   }
 
@@ -88,7 +88,9 @@ export function ScaleEditor({
             <tr>
               <th>Name</th>
               <th className="numeric">Size</th>
-              <th className="numeric">Line height</th>
+              <th className="numeric" title="Percent of the font size. Blank is automatic.">
+                Leading
+              </th>
               {optional && (
                 <>
                   <th className="numeric" title="Letter spacing, px">
@@ -109,7 +111,9 @@ export function ScaleEditor({
                 <tr key={index}>
                   <td className="mono">{step.name ?? step.size}</td>
                   <td className="numeric mono">{step.size}</td>
-                  <td className="numeric mono">{step.lineHeight}</td>
+                  <td className="numeric mono">
+                    {step.lineHeightPercent === undefined ? 'auto' : `${step.lineHeightPercent}%`}
+                  </td>
                   {optional && (
                     <>
                       <td className="numeric mono">{step.letterSpacing ?? '—'}</td>
@@ -141,11 +145,13 @@ export function ScaleEditor({
                   <td>
                     <input
                       type="number"
-                      min={1}
-                      value={step.lineHeight}
-                      aria-label={`Step ${index + 1} line height`}
+                      min={0}
+                      step="5"
+                      value={step.lineHeightPercent ?? ''}
+                      placeholder="auto"
+                      aria-label={`Step ${index + 1} line height percent`}
                       onChange={(e) =>
-                        update(index, { lineHeight: toNumber(e.target.value, step.lineHeight) })
+                        update(index, { lineHeightPercent: toOptionalNumber(e.target.value) })
                       }
                     />
                   </td>
@@ -238,6 +244,7 @@ function hasOptionalField(step: ScaleStep): boolean {
  */
 function prune(step: ScaleStep): ScaleStep {
   const next = { ...step }
+  if (next.lineHeightPercent === undefined) delete next.lineHeightPercent
   if (next.letterSpacing === undefined) delete next.letterSpacing
   if (next.textTransform === undefined) delete next.textTransform
   if (next.paragraphSpacing === undefined) delete next.paragraphSpacing

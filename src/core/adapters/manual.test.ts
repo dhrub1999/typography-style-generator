@@ -23,7 +23,7 @@ describe('parseTokenList', () => {
 
 describe('manualTokenSet', () => {
   it('builds a TokenSet from raw input', () => {
-    const scale = [{ name: 'md', size: 16, lineHeight: 24 }]
+    const scale = [{ id: 'md', name: 'md', size: 16, lineHeightPercent: 150 }]
     expect(manualTokenSet('Inter', 'Regular, Bold', scale)).toEqual({
       families: ['Inter'],
       weights: ['Regular', 'Bold'],

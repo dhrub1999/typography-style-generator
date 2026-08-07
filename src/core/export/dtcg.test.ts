@@ -3,12 +3,31 @@ import { importJson, isJsonImportFailure } from '../adapters/json'
 import { buildDtcg, exportToDtcg } from './dtcg'
 import type { TokenSet } from '../types'
 
+/**
+ * Round trips compare *values*, not ids. A step's id is where it came from —
+ * a variable id, a token path — and re-importing legitimately re-derives it.
+ */
 function roundTrip(tokens: TokenSet): TokenSet {
   const result = importJson(exportToDtcg(tokens))
   if (isJsonImportFailure(result)) {
     throw new Error(`re-import failed: ${JSON.stringify(result.errors)}`)
   }
-  return result.tokens
+  return stripIds(result.tokens)
+}
+
+function stripIds(tokens: TokenSet): TokenSet {
+  return {
+    ...tokens,
+    scale: tokens.scale.map((step) => {
+      const copy = { ...step }
+      delete (copy as Partial<typeof copy>).id
+      return copy
+    }),
+  }
+}
+
+function expectRoundTrip(tokens: TokenSet) {
+  expect(roundTrip(tokens)).toEqual(stripIds(tokens))
 }
 
 describe('exportToDtcg', () => {
@@ -17,8 +36,8 @@ describe('exportToDtcg', () => {
       families: ['Inter', 'Poppins'],
       weights: ['Regular', 'Bold'],
       scale: [
-        { name: 'sm', size: 14, lineHeight: 20 },
-        { name: 'md', size: 16, lineHeight: 24 },
+        { id: 'sm', name: 'sm', size: 14, lineHeightPercent: 143 },
+        { id: 'md', name: 'md', size: 16, lineHeightPercent: 150 },
       ],
     })
     expect(document).toEqual({
@@ -34,15 +53,30 @@ describe('exportToDtcg', () => {
         sm: { $type: 'dimension', $value: '14px' },
         md: { $type: 'dimension', $value: '16px' },
       },
+      // DTCG's unitless multiplier, which is what the spec types lineHeight as.
       lineHeight: {
-        sm: { $type: 'dimension', $value: '20px' },
-        md: { $type: 'dimension', $value: '24px' },
+        sm: { $type: 'number', $value: 1.43 },
+        md: { $type: 'number', $value: 1.5 },
       },
     })
   })
 
+  it('omits lineHeight entirely when every step is on auto', () => {
+    const document = buildDtcg({
+      families: ['Inter'],
+      weights: ['Bold'],
+      scale: [{ id: 'md', name: 'md', size: 16 }],
+    })
+    expect(document.lineHeight).toBeUndefined()
+    expect(document.fontSize).toEqual({ md: { $type: 'dimension', $value: '16px' } })
+  })
+
   it('emits valid JSON', () => {
-    const text = exportToDtcg({ families: ['Inter'], weights: ['Bold'], scale: [{ size: 16, lineHeight: 24 }] })
+    const text = exportToDtcg({
+      families: ['Inter'],
+      weights: ['Bold'],
+      scale: [{ id: 'x', size: 16, lineHeightPercent: 150 }],
+    })
     expect(() => JSON.parse(text)).not.toThrow()
   })
 
@@ -50,7 +84,7 @@ describe('exportToDtcg', () => {
     const document = buildDtcg({
       families: ['Inter'],
       weights: ['Bold'],
-      scale: [{ name: 'Heading/H4', size: 20, lineHeight: 28 }],
+      scale: [{ id: 'h4', name: 'Heading/H4', size: 20, lineHeightPercent: 140 }],
     })
     expect(document.fontSize).toEqual({ heading: { h4: { $type: 'dimension', $value: '20px' } } })
   })
@@ -60,73 +94,88 @@ describe('exportToDtcg', () => {
       families: ['Inter'],
       weights: ['Bold'],
       scale: [
-        { name: 'Body MD', size: 16, lineHeight: 24 },
-        { name: 'body-md', size: 18, lineHeight: 26 },
+        { id: 'a', name: 'Body MD', size: 16 },
+        { id: 'b', name: 'body-md', size: 18 },
       ],
     })
     expect(Object.keys(document.fontSize as object)).toEqual(['body-md', 'body-md-2'])
   })
 
   it('falls back to the size when a step has no name', () => {
-    const document = buildDtcg({ families: ['Inter'], weights: ['Bold'], scale: [{ size: 16, lineHeight: 24 }] })
+    const document = buildDtcg({
+      families: ['Inter'],
+      weights: ['Bold'],
+      scale: [{ id: 'x', size: 16 }],
+    })
     expect(document.fontSize).toEqual({ '16': { $type: 'dimension', $value: '16px' } })
   })
 
   it('omits letterSpacing entirely when no step defines it', () => {
-    const document = buildDtcg({ families: ['Inter'], weights: ['Bold'], scale: [{ size: 16, lineHeight: 24 }] })
+    const document = buildDtcg({
+      families: ['Inter'],
+      weights: ['Bold'],
+      scale: [{ id: 'x', size: 16 }],
+    })
     expect(document.letterSpacing).toBeUndefined()
   })
 })
 
 describe('round trip', () => {
   it('is lossless for a full token set', () => {
-    const tokens: TokenSet = {
+    expectRoundTrip({
       families: ['Inter', 'Poppins'],
       weights: ['Regular', 'Medium', 'Bold'],
       scale: [
-        { name: 'xs', size: 12, lineHeight: 16 },
-        { name: 'sm', size: 14, lineHeight: 20 },
-        { name: 'md', size: 16, lineHeight: 24 },
-        { name: 'lg', size: 20, lineHeight: 28 },
+        { id: 'xs', name: 'xs', size: 12, lineHeightPercent: 133 },
+        { id: 'sm', name: 'sm', size: 14, lineHeightPercent: 143 },
+        { id: 'md', name: 'md', size: 16, lineHeightPercent: 150 },
+        { id: 'lg', name: 'lg', size: 20, lineHeightPercent: 140 },
       ],
-    }
-    expect(roundTrip(tokens)).toEqual(tokens)
+    })
   })
 
-  it('pairs by name on re-import rather than falling back to index order', () => {
-    // Sizes ascend while their line heights do not, so an index-order fallback
-    // would visibly scramble the pairs.
-    const tokens: TokenSet = {
+  it('keeps a step on auto rather than inventing a percentage for it', () => {
+    expectRoundTrip({
       families: ['Inter'],
       weights: ['Regular'],
       scale: [
-        { name: 'a', size: 12, lineHeight: 40 },
-        { name: 'b', size: 16, lineHeight: 20 },
-        { name: 'c', size: 20, lineHeight: 30 },
+        { id: 'a', name: 'a', size: 16 },
+        { id: 'b', name: 'b', size: 32, lineHeightPercent: 120 },
       ],
-    }
-    expect(roundTrip(tokens)).toEqual(tokens)
+    })
+  })
+
+  it('matches line height to size by name, not by position', () => {
+    // Sizes ascend while their leading does not, so pairing by order would
+    // visibly scramble them.
+    expectRoundTrip({
+      families: ['Inter'],
+      weights: ['Regular'],
+      scale: [
+        { id: 'a', name: 'a', size: 12, lineHeightPercent: 300 },
+        { id: 'b', name: 'b', size: 16, lineHeightPercent: 125 },
+        { id: 'c', name: 'c', size: 20, lineHeightPercent: 150 },
+      ],
+    })
   })
 
   it('preserves letter spacing', () => {
-    const tokens: TokenSet = {
+    expectRoundTrip({
       families: ['Inter'],
       weights: ['Bold'],
-      scale: [{ name: 'caps', size: 12, lineHeight: 16, letterSpacing: 0.5 }],
-    }
-    expect(roundTrip(tokens)).toEqual(tokens)
+      scale: [{ id: 'caps', name: 'caps', size: 12, lineHeightPercent: 133, letterSpacing: 0.5 }],
+    })
   })
 
   it('preserves folder nesting in a step name', () => {
-    const tokens: TokenSet = {
+    expectRoundTrip({
       families: ['Inter'],
       weights: ['Bold'],
       scale: [
-        { name: 'body/md', size: 16, lineHeight: 24 },
-        { name: 'heading/h4', size: 20, lineHeight: 28 },
+        { id: 'a', name: 'body/md', size: 16, lineHeightPercent: 150 },
+        { id: 'b', name: 'heading/h4', size: 20, lineHeightPercent: 140 },
       ],
-    }
-    expect(roundTrip(tokens)).toEqual(tokens)
+    })
   })
 
   it('normalises the scale to ascending size, which reorders an unsorted input', () => {
@@ -134,8 +183,8 @@ describe('round trip', () => {
       families: ['Inter'],
       weights: ['Bold'],
       scale: [
-        { name: 'lg', size: 20, lineHeight: 28 },
-        { name: 'sm', size: 14, lineHeight: 20 },
+        { id: 'lg', name: 'lg', size: 20 },
+        { id: 'sm', name: 'sm', size: 14 },
       ],
     }
     expect(roundTrip(unsorted).scale.map((step) => step.name)).toEqual(['sm', 'lg'])
@@ -145,7 +194,7 @@ describe('round trip', () => {
     const tokens: TokenSet = {
       families: ['Inter'],
       weights: ['Bold'],
-      scale: [{ name: 'md', size: 16, lineHeight: 24, letterSpacing: 0 }],
+      scale: [{ id: 'md', name: 'md', size: 16, letterSpacing: 0 }],
     }
     expect(roundTrip(tokens).scale[0].letterSpacing).toBeUndefined()
   })
@@ -154,7 +203,9 @@ describe('round trip', () => {
     const tokens: TokenSet = {
       families: ['Inter'],
       weights: ['Bold'],
-      scale: [{ name: 'md', size: 16, lineHeight: 24, textTransform: 'uppercase', paragraphSpacing: 8 }],
+      scale: [
+        { id: 'md', name: 'md', size: 16, textTransform: 'uppercase', paragraphSpacing: 8 },
+      ],
     }
     const step = roundTrip(tokens).scale[0]
     expect(step.textTransform).toBeUndefined()
@@ -165,8 +216,8 @@ describe('round trip', () => {
     const tokens: TokenSet = {
       families: ['Inter'],
       weights: ['Regular'],
-      scale: [{ name: 'md', size: 16, lineHeight: 24 }],
+      scale: [{ id: 'md', name: 'md', size: 16, lineHeightPercent: 150 }],
     }
-    expect(roundTrip(roundTrip(tokens))).toEqual(tokens)
+    expect(roundTrip(roundTrip(tokens) as TokenSet)).toEqual(stripIds(tokens))
   })
 })

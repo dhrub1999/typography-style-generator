@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyVariables, pairVariables, stringValues, type VariableRow } from './variables'
+import { classifyVariables, stringValues, variableScale, type VariableRow } from './variables'
 
 function row(overrides: Partial<VariableRow> & Pick<VariableRow, 'id' | 'name' | 'value'>): VariableRow {
   return {
@@ -11,7 +11,7 @@ function row(overrides: Partial<VariableRow> & Pick<VariableRow, 'id' | 'name' |
 }
 
 describe('classifyVariables', () => {
-  it('reads line height before size, so "line-height" is not caught by the size rules', () => {
+  it('keeps leading tokens out of the size bucket', () => {
     const rows = [
       row({ id: '1', name: 'font-size/md', value: 16 }),
       row({ id: '2', name: 'line-height/md', value: 24 }),
@@ -19,7 +19,10 @@ describe('classifyVariables', () => {
       row({ id: '4', name: 'lineHeight/sm', value: 20 }),
     ]
     const { roles } = classifyVariables(rows)
-    expect(roles).toEqual({ '1': 'size', '2': 'lineHeight', '3': 'lineHeight', '4': 'lineHeight' })
+    // Leading is recognised only in order to exclude it: line height is a
+    // percentage now, and a 24px leading token read as a size would put a
+    // phantom step in the scale.
+    expect(roles).toEqual({ '1': 'size', '2': 'unassigned', '3': 'unassigned', '4': 'unassigned' })
   })
 
   it('separates families from weights', () => {
@@ -67,35 +70,42 @@ describe('stringValues', () => {
   })
 })
 
-describe('pairVariables', () => {
-  it('pairs only the variables the user assigned to size and line height', () => {
+describe('variableScale', () => {
+  it('builds the scale from the size variables alone, ascending', () => {
     const rows = [
-      row({ id: 's1', name: 'font-size/sm', value: 14 }),
       row({ id: 's2', name: 'font-size/md', value: 16 }),
-      row({ id: 'l1', name: 'line-height/sm', value: 20 }),
-      row({ id: 'l2', name: 'line-height/md', value: 24 }),
+      row({ id: 's1', name: 'font-size/sm', value: 14 }),
       row({ id: 'x', name: 'spacing/md', value: 8 }),
     ]
     const { roles } = classifyVariables(rows)
-    const result = pairVariables(rows, roles, {})
-
-    expect(result.steps.map((s) => [s.sizeVar.value, s.lineHeightVar?.value, s.provenance])).toEqual([
-      [14, 20, 'matched'],
-      [16, 24, 'matched'],
+    expect(variableScale(rows, roles)).toEqual([
+      { id: 's1', name: 'sm', size: 14 },
+      { id: 's2', name: 'md', size: 16 },
     ])
-    // The unassigned spacing variable never enters the scale.
-    expect(result.steps.some((s) => s.sizeVar.id === 'x')).toBe(false)
   })
 
-  it('honours a saved mapping over the name match', () => {
+  it('leaves every step on automatic line height', () => {
+    const rows = [row({ id: 's1', name: 'font-size/md', value: 16 })]
+    const { roles } = classifyVariables(rows)
+    expect(variableScale(rows, roles)[0].lineHeightPercent).toBeUndefined()
+  })
+
+  it('uses the variable id as the step id, so a rename cannot break a reference', () => {
+    const rows = [row({ id: 's1', name: 'fonts/font-sizes/base-sm', value: 14 })]
+    const { roles } = classifyVariables(rows)
+    const [step] = variableScale(rows, roles)
+    expect(step.id).toBe('s1')
+    expect(step.name).toBe('base-sm')
+  })
+
+  it('keeps a leading variable out of the scale', () => {
+    // A line-height token is a number that looks exactly like a size; letting it
+    // through would put a 24px step in the scale.
     const rows = [
-      row({ id: 's1', name: 'font-size/sm', value: 14 }),
-      row({ id: 'l1', name: 'line-height/sm', value: 20 }),
-      row({ id: 'l2', name: 'line-height/lg', value: 32 }),
+      row({ id: 's1', name: 'font-size/md', value: 16 }),
+      row({ id: 'l1', name: 'line-height/md', value: 24 }),
     ]
     const { roles } = classifyVariables(rows)
-    const result = pairVariables(rows, roles, { s1: 'l2' })
-    expect(result.steps[0].provenance).toBe('saved')
-    expect(result.steps[0].lineHeightVar?.value).toBe(32)
+    expect(variableScale(rows, roles).map((step) => step.id)).toEqual(['s1'])
   })
 })

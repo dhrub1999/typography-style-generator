@@ -102,7 +102,9 @@ export function changedFields(previous: StyleProperties, next: StyleProperties):
   compare('family', previous.family, next.family)
   compare('weight', previous.weight, next.weight)
   compare('size', previous.size, next.size)
-  compare('lineHeight', previous.lineHeight, next.lineHeight)
+  // AUTO is a state, not a number, so it compares as the word rather than as 0 —
+  // which would read as "0% leading" in the change list.
+  compare('lineHeightPercent', leading(previous.lineHeightPercent), leading(next.lineHeightPercent))
   compare('letterSpacing', previous.letterSpacing ?? 0, next.letterSpacing ?? 0)
   compare('paragraphSpacing', previous.paragraphSpacing ?? 0, next.paragraphSpacing ?? 0)
   compare('textTransform', transform(previous.textTransform), transform(next.textTransform))
@@ -112,6 +114,10 @@ export function changedFields(previous: StyleProperties, next: StyleProperties):
 
 function transform(value: TextTransform | undefined): TextTransform {
   return value ?? 'none'
+}
+
+function leading(percent: number | undefined): string {
+  return percent === undefined ? 'auto' : `${percent}%`
 }
 
 /** One-line description of a change, for the diff row. */

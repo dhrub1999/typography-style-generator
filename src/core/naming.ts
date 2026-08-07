@@ -130,7 +130,9 @@ function tokenValue(token: TokenName, candidate: StyleCandidate): string {
     case 'size':
       return String(candidate.step.size)
     case 'lineHeight':
-      return String(candidate.step.lineHeight)
+      return candidate.step.lineHeightPercent === undefined
+        ? 'auto'
+        : `${candidate.step.lineHeightPercent}`
     case 'step':
       return stepLabel(candidate.step)
   }

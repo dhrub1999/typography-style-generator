@@ -1,21 +1,28 @@
 /**
  * The core model (SPEC §1).
  *
- * Line height is deliberately *not* an independent axis. It rides on the scale
- * step alongside the size it belongs to, so `2 families × 4 weights × 6 steps`
- * yields 48 styles rather than the 288 a four-axis product would produce — and
- * never 14px text on 32px leading.
+ * Line height is deliberately *not* an independent axis, and is not an absolute
+ * length either. It is an optional **percentage of the font size** carried by
+ * the scale step; absent means Figma's AUTO line height, which is the right
+ * default for most of a scale.
+ *
+ * Percent rather than pixels because it survives a size change — a step moved
+ * from 16px to 17px keeps its proportions instead of silently tightening. It
+ * also dissolves the size ↔ line-height pairing problem: there is no second
+ * list to match against, so nothing has to be guessed.
  */
 
 export type TextTransform = 'none' | 'uppercase' | 'lowercase' | 'capitalize'
 
 export type ScaleStep = {
+  /** Stable across edits and reorders, so other structures can reference a step. */
+  id: string
   /** "xs", "Body/Medium", "Heading/H4". Falls back to String(size) when absent. */
   name?: string
   /** px */
   size: number
-  /** px */
-  lineHeight: number
+  /** Percent of the font size, e.g. 150. Absent means AUTO. */
+  lineHeightPercent?: number
   /** Optional per-step fields — applied only when present (SPEC §8). */
   letterSpacing?: number
   textTransform?: TextTransform
@@ -75,8 +82,8 @@ export type StyleProperties = {
   /** A Figma font *style* name, not a numeric weight. */
   weight: string
   size: number
-  /** px */
-  lineHeight: number
+  /** Percent of the font size. Absent means AUTO. */
+  lineHeightPercent?: number
   letterSpacing?: number
   textTransform?: TextTransform
   paragraphSpacing?: number

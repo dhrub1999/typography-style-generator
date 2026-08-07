@@ -4,17 +4,15 @@ import { parseTokenList } from '../core/adapters/manual'
 import {
   buildBindingIndex,
   classifyVariables,
-  pairVariables,
   rowsWithRole,
   stringValues,
-  toNumericVariables,
+  variableScale,
   type VariableRole,
   type VariableRow,
 } from '../core/adapters/variables'
 import { bindingsFor, boundFields } from '../core/bindings'
 import { diffStyles, type DesiredStyle } from '../core/diff'
 import { parsePattern } from '../core/naming'
-import { toSavedPairing, toScaleSteps, type SavedPairing } from '../core/pairing'
 import { resolveStyles } from '../core/resolve'
 import type { ScaleStep, SourceKind, TokenSet } from '../core/types'
 import type {
@@ -35,13 +33,14 @@ import { SourcePicker } from './components/SourcePicker'
 import { TokenExport } from './components/TokenExport'
 import { TokenList } from './components/TokenList'
 import { VariableRoles } from './components/VariableRoles'
-import { VariableScaleEditor } from './components/VariableScaleEditor'
 
+// Leading is deliberately absent: AUTO is the right default, and a percentage
+// is something the user opts into per step.
 const DEFAULT_SCALE: ScaleStep[] = [
-  { name: 'xs', size: 12, lineHeight: 16 },
-  { name: 'sm', size: 14, lineHeight: 20 },
-  { name: 'md', size: 16, lineHeight: 24 },
-  { name: 'lg', size: 20, lineHeight: 28 },
+  { id: 'xs', name: 'xs', size: 12 },
+  { id: 'sm', name: 'sm', size: 14 },
+  { id: 'md', name: 'md', size: 16 },
+  { id: 'lg', name: 'lg', size: 20 },
 ]
 
 const EMPTY_TOKENS: TokenSet = { families: [], weights: [], scale: [] }
@@ -58,9 +57,6 @@ export function App() {
   // Variables source
   const [variables, setVariables] = useState<VariableRow[]>([])
   const [roles, setRoles] = useState<Record<string, VariableRole>>({})
-  const [savedPairing, setSavedPairing] = useState<SavedPairing>({})
-  /** Pairings changed this session but not yet written to the document. */
-  const [overrides, setOverrides] = useState<SavedPairing>({})
 
   // JSON source
   const [jsonText, setJsonText] = useState('')
@@ -81,7 +77,6 @@ export function App() {
         setFonts(message.fonts)
         setVariables(message.variables)
         setRoles(classifyVariables(message.variables).roles)
-        setSavedPairing(message.savedPairing)
         setWarnings(message.warnings)
         break
       case 'styles':
@@ -106,21 +101,6 @@ export function App() {
   usePluginMessages(onMessage)
   useEffect(() => postToPlugin({ type: 'ui-ready' }), [])
 
-  const effectivePairing = useMemo(
-    () => ({ ...savedPairing, ...overrides }),
-    [savedPairing, overrides],
-  )
-
-  const pairing = useMemo(
-    () => pairVariables(variables, roles, effectivePairing),
-    [variables, roles, effectivePairing],
-  )
-
-  const lineHeightOptions = useMemo(
-    () => toNumericVariables(rowsWithRole(variables, roles, 'lineHeight')),
-    [variables, roles],
-  )
-
   const tokens: TokenSet = useMemo(() => {
     if (source === 'manual') {
       return {
@@ -133,12 +113,12 @@ export function App() {
       return {
         families: stringValues(rowsWithRole(variables, roles, 'family')),
         weights: stringValues(rowsWithRole(variables, roles, 'weight')),
-        scale: toScaleSteps(pairing),
+        scale: variableScale(variables, roles),
       }
     }
     if (jsonResult && !isJsonImportFailure(jsonResult)) return jsonResult.tokens
     return EMPTY_TOKENS
-  }, [source, familiesInput, weightsInput, scale, variables, roles, pairing, jsonResult])
+  }, [source, familiesInput, weightsInput, scale, variables, roles, jsonResult])
 
   const parsed = useMemo(() => parsePattern(pattern), [pattern])
   const patternValid = !('errors' in parsed)
@@ -155,10 +135,7 @@ export function App() {
 
   // Bind rather than copy, but only when the values actually came from variables
   // (SPEC §5). JSON and manual sources have no variable to point at.
-  const bindingIndex = useMemo(
-    () => buildBindingIndex(variables, roles, pairing),
-    [variables, roles, pairing],
-  )
+  const bindingIndex = useMemo(() => buildBindingIndex(variables, roles), [variables, roles])
 
   const bindingsByKey = useMemo(() => {
     if (source !== 'variables') return undefined
@@ -182,7 +159,9 @@ export function App() {
       family: style.family,
       weight: style.weight,
       size: style.step.size,
-      lineHeight: style.step.lineHeight,
+      ...(style.step.lineHeightPercent !== undefined && {
+        lineHeightPercent: style.step.lineHeightPercent,
+      }),
       ...(style.step.letterSpacing !== undefined && { letterSpacing: style.step.letterSpacing }),
       ...(style.step.textTransform !== undefined && { textTransform: style.step.textTransform }),
       ...(style.step.paragraphSpacing !== undefined && {
@@ -216,29 +195,13 @@ export function App() {
     [styles],
   )
 
-  const confirmPairing = useCallback(() => {
-    const pairingToSave = toSavedPairing(pairing.steps)
-    postToPlugin({ type: 'save-pairing', pairing: pairingToSave })
-    setSavedPairing(pairingToSave)
-    setOverrides({})
-  }, [pairing])
 
-  const editedSizeIds = useMemo(() => new Set(Object.keys(overrides)), [overrides])
-  const pairingConfirmed =
-    source === 'variables' &&
-    pairing.steps.length > 0 &&
-    editedSizeIds.size === 0 &&
-    pairing.steps.every((step) => step.provenance === 'saved')
 
   const generate = () => {
     setError(undefined)
     setResult(undefined)
     setBusy(true)
     setProgress({ done: 0, total: selected.length })
-
-    // Generating is a commitment to the pairing on screen, so persist it too —
-    // the guesswork then happens at most once per file (SPEC §2.1).
-    if (source === 'variables') confirmPairing()
 
     const requests: StyleRequest[] = selected.map((style) => {
       const bindings = source === 'variables' ? bindingsFor(style, bindingIndex) : undefined
@@ -247,7 +210,9 @@ export function App() {
         family: style.family,
         weight: style.weight,
         size: style.step.size,
-        lineHeight: style.step.lineHeight,
+        ...(style.step.lineHeightPercent !== undefined && {
+          lineHeightPercent: style.step.lineHeightPercent,
+        }),
         ...(style.step.letterSpacing !== undefined && { letterSpacing: style.step.letterSpacing }),
         ...(style.step.textTransform !== undefined && { textTransform: style.step.textTransform }),
         ...(style.step.paragraphSpacing !== undefined && {
@@ -319,16 +284,7 @@ export function App() {
             />
             <DerivedAxis label="Font families" values={tokens.families} from="variables" />
             <DerivedAxis label="Weights" values={tokens.weights} from="variables" />
-            <VariableScaleEditor
-              pairing={pairing}
-              lineHeightOptions={lineHeightOptions}
-              editedSizeIds={editedSizeIds}
-              confirmed={pairingConfirmed}
-              onConfirm={confirmPairing}
-              onPair={(sizeId, lineHeightId) =>
-                setOverrides((previous) => ({ ...previous, [sizeId]: lineHeightId }))
-              }
-            />
+            <ScaleEditor scale={tokens.scale} readOnly />
           </>
         )}
 

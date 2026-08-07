@@ -9,9 +9,10 @@ import type { TokenSet } from '../types'
  * scale` product as composites would invent tokens the user never had, and blow
  * a 48-style set up into 48 typography tokens.
  *
- * Size and line height are emitted under matching names (`size/md`,
- * `lineHeight/md`) so re-importing pairs them by name rather than falling back
- * to index order.
+ * Size and line height are emitted under matching names (`fontSize/md`,
+ * `lineHeight/md`) so re-importing matches them by name. Line height is written
+ * as DTCG's unitless multiplier — 150% becomes 1.5 — and steps left on AUTO
+ * simply have no line-height token at all.
  *
  * Two limits worth stating, both from DTCG rather than from this code. Its
  * typography model has no text-case or paragraph-spacing concept, so
@@ -22,6 +23,9 @@ import type { TokenSet } from '../types'
  */
 
 type DtcgToken = { $type: string; $value: string | number }
+
+// `number` is a DTCG type but not one this plugin's importer keys off; the
+// lineHeight kind is recovered from the token path on the way back in.
 type DtcgGroup = { [key: string]: DtcgToken | DtcgGroup }
 
 export function exportToDtcg(tokens: TokenSet): string {
@@ -52,12 +56,14 @@ export function buildDtcg(tokens: TokenSet): DtcgGroup {
     ]),
   )
 
-  document.lineHeight = fromEntries(
-    tokens.scale.map((step, index) => [
-      names[index],
-      { $type: 'dimension', $value: `${step.lineHeight}px` },
-    ]),
+  // Emitted as DTCG's unitless multiplier, which is what the spec types
+  // lineHeight as. Steps left on AUTO simply have no token.
+  const leaded = tokens.scale.flatMap((step, index) =>
+    step.lineHeightPercent === undefined
+      ? []
+      : [[names[index], { $type: 'number', $value: step.lineHeightPercent / 100 }] as [string, DtcgToken]],
   )
+  if (leaded.length > 0) document.lineHeight = fromEntries(leaded)
 
   // 0 is Figma's default and carries no information, so it is omitted here and
   // read as absent on import — the round trip normalises rather than half-keeps.

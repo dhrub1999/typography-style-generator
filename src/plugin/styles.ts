@@ -132,9 +132,10 @@ export async function readStyleSnapshots(): Promise<StyleSnapshot[]> {
     family: style.fontName.family,
     weight: style.fontName.style,
     size: style.fontSize,
-    // A style set in percent or AUTO has no pixel line height to compare, so it
-    // reads as 0 and shows up as a change — visible rather than silently equal.
-    lineHeight: style.lineHeight.unit === 'PIXELS' ? style.lineHeight.value : 0,
+    // A style still set in pixels is converted to the proportion it renders at,
+    // so an existing 24px-on-16px style compares equal to a 150% step rather
+    // than reporting a change that would rewrite it to the identical result.
+    lineHeightPercent: toPercent(style.lineHeight, style.fontSize),
     letterSpacing: style.letterSpacing.unit === 'PIXELS' ? style.letterSpacing.value : 0,
     paragraphSpacing: style.paragraphSpacing,
     textTransform: fromTextCase(style.textCase),
@@ -201,8 +202,13 @@ function applyToStyle(style: TextStyle, request: StyleRequest): boolean {
     changed = true
   }
 
-  const lineHeight: LineHeight = { value: request.lineHeight, unit: 'PIXELS' }
-  if (style.lineHeight.unit !== 'PIXELS' || style.lineHeight.value !== lineHeight.value) {
+  // AUTO unless the step states a percentage. Percent tracks the font size, so a
+  // step resized later keeps its proportions instead of quietly tightening.
+  const lineHeight: LineHeight =
+    request.lineHeightPercent === undefined
+      ? { unit: 'AUTO' }
+      : { value: request.lineHeightPercent, unit: 'PERCENT' }
+  if (!sameLineHeight(style.lineHeight, lineHeight)) {
     style.lineHeight = lineHeight
     changed = true
   }
@@ -229,6 +235,21 @@ function applyToStyle(style: TextStyle, request: StyleRequest): boolean {
   }
 
   return changed
+}
+
+function toPercent(lineHeight: LineHeight, fontSize: number): number | undefined {
+  if (lineHeight.unit === 'AUTO') return undefined
+  if (lineHeight.unit === 'PERCENT') return round(lineHeight.value)
+  return fontSize > 0 ? round((lineHeight.value / fontSize) * 100) : undefined
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100
+}
+
+function sameLineHeight(a: LineHeight, b: LineHeight): boolean {
+  if (a.unit !== b.unit) return false
+  return a.unit === 'AUTO' || b.unit === 'AUTO' || a.value === b.value
 }
 
 function toTextCase(transform: TextTransform | undefined): TextCase {

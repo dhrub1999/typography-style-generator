@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buildBindingIndex, classifyVariables, pairVariables, type VariableRow } from './adapters/variables'
+import {
+  buildBindingIndex,
+  classifyVariables,
+  variableScale,
+  type VariableRow,
+} from './adapters/variables'
 import { bindingsFor, boundFields } from './bindings'
 import { resolveStyles } from './resolve'
 import { parsePattern, type ParsedPattern } from './naming'
-import { toScaleSteps } from './pairing'
 
 function parsed(pattern: string): ParsedPattern {
   const result = parsePattern(pattern)
@@ -17,18 +21,15 @@ const rows: VariableRow[] = [
   { id: 'w2', name: 'font-weight/bold', resolvedType: 'STRING', collectionId: 'c', collectionName: 'P', value: 'Bold' },
   { id: 's1', name: 'font-size/sm', resolvedType: 'FLOAT', collectionId: 'c', collectionName: 'P', value: 14 },
   { id: 's2', name: 'font-size/md', resolvedType: 'FLOAT', collectionId: 'c', collectionName: 'P', value: 16 },
-  { id: 'l1', name: 'line-height/sm', resolvedType: 'FLOAT', collectionId: 'c', collectionName: 'P', value: 20 },
-  { id: 'l2', name: 'line-height/md', resolvedType: 'FLOAT', collectionId: 'c', collectionName: 'P', value: 24 },
 ]
 
 function setup(source = rows) {
   const { roles } = classifyVariables(source)
-  const pairing = pairVariables(source, roles, {})
-  const index = buildBindingIndex(source, roles, pairing)
+  const index = buildBindingIndex(source, roles)
   const tokens = {
     families: ['Inter'],
     weights: ['Regular', 'Bold'],
-    scale: toScaleSteps(pairing),
+    scale: variableScale(source, roles),
   }
   const { styles } = resolveStyles(tokens, parsed('{family}/{weight}/{step}'))
   return { index, styles }
@@ -43,7 +44,6 @@ describe('bindingsFor', () => {
       fontFamily: 'f1',
       fontStyle: 'w2',
       fontSize: 's2',
-      lineHeight: 'l2',
     })
   })
 
@@ -54,31 +54,31 @@ describe('bindingsFor', () => {
     expect(bindings).not.toHaveProperty('fontWeight')
   })
 
-  it('tracks the step index, so each style binds its own size and line height', () => {
+  it('never binds lineHeight, which is a percentage rather than a variable', () => {
+    const { index, styles } = setup()
+    expect(bindingsFor(styles[0], index)).not.toHaveProperty('lineHeight')
+  })
+
+  it('binds each style to its own size variable', () => {
     const { index, styles } = setup()
     const sm = styles.find((s) => s.name === 'Inter/Regular/sm')
     const md = styles.find((s) => s.name === 'Inter/Regular/md')
     expect(bindingsFor(sm!, index).fontSize).toBe('s1')
     expect(bindingsFor(md!, index).fontSize).toBe('s2')
-    expect(bindingsFor(sm!, index).lineHeight).toBe('l1')
-    expect(bindingsFor(md!, index).lineHeight).toBe('l2')
-  })
-
-  it('omits a field with no source variable rather than binding a wrong one', () => {
-    // No line-height variables at all: sizes still bind, line heights do not.
-    const withoutLineHeights = rows.filter((row) => !row.id.startsWith('l'))
-    const { index, styles } = setup(withoutLineHeights)
-    const bindings = bindingsFor(styles[0], index)
-    expect(bindings.fontSize).toBeDefined()
-    expect(bindings.lineHeight).toBeUndefined()
   })
 
   it('omits a family that came from somewhere other than a variable', () => {
-    const { index } = setup()
-    const foreign = { ...setup().styles[0], family: 'Helvetica' }
+    const { index, styles } = setup()
+    const foreign = { ...styles[0], family: 'Helvetica' }
     expect(bindingsFor(foreign, index).fontFamily).toBeUndefined()
-    // The other three still bind — degrading per field, not all-or-nothing.
-    expect(boundFields(bindingsFor(foreign, index))).toEqual(['fontStyle', 'fontSize', 'lineHeight'])
+    // The others still bind — degrading per field, not all-or-nothing.
+    expect(boundFields(bindingsFor(foreign, index))).toEqual(['fontStyle', 'fontSize'])
+  })
+
+  it('does not bind a step that was typed by hand rather than read from a variable', () => {
+    const { index, styles } = setup()
+    const handmade = { ...styles[0], step: { id: 'typed-by-hand', size: 18 } }
+    expect(bindingsFor(handmade, index).fontSize).toBeUndefined()
   })
 })
 
@@ -89,8 +89,7 @@ describe('buildBindingIndex', () => {
       { id: 'f2', name: 'font-family/body', resolvedType: 'STRING', collectionId: 'c', collectionName: 'P', value: 'Inter' },
     ]
     const { roles } = classifyVariables(duplicated)
-    const index = buildBindingIndex(duplicated, roles, pairVariables(duplicated, roles, {}))
-    expect(index.familyByValue.Inter).toBe('f1')
+    expect(buildBindingIndex(duplicated, roles).familyByValue.Inter).toBe('f1')
   })
 
   it('ignores unassigned variables', () => {
@@ -99,7 +98,6 @@ describe('buildBindingIndex', () => {
       { id: 'x1', name: 'spacing/md', resolvedType: 'FLOAT', collectionId: 'c', collectionName: 'P', value: 8 },
     ]
     const { roles } = classifyVariables(withSpacing)
-    const index = buildBindingIndex(withSpacing, roles, pairVariables(withSpacing, roles, {}))
-    expect(index.sizeByStep).not.toContain('x1')
+    expect(buildBindingIndex(withSpacing, roles).sizeStepIds.has('x1')).toBe(false)
   })
 })

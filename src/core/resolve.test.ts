@@ -13,8 +13,8 @@ const tokens: TokenSet = {
   families: ['Inter', 'Poppins'],
   weights: ['Regular', 'Light'],
   scale: [
-    { name: 'xs', size: 12, lineHeight: 16 },
-    { name: 'sm', size: 14, lineHeight: 20 },
+    { id: 'xs', name: 'xs', size: 12, lineHeightPercent: 133 },
+    { id: 'sm', name: 'sm', size: 14, lineHeightPercent: 143 },
   ],
 }
 
