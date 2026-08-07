@@ -356,6 +356,12 @@ ul.preview {
   font-size: 10px;
 }
 
+.link-badge {
+  flex-shrink: 0;
+  font-size: 9px;
+  cursor: help;
+}
+
 .tag-warning {
   background: var(--bg-warning-tertiary);
   color: var(--text-warning);

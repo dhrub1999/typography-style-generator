@@ -104,3 +104,44 @@ export function pairVariables(
     saved,
   )
 }
+
+/**
+ * Which variable each generated value came from, so the plugin can bind rather
+ * than copy (SPEC §5).
+ *
+ * Families and weights are keyed by *value* because that is all a generated
+ * style knows about them — it carries the string "Inter", not the id of the
+ * variable that produced it. Where two variables hold the same value the first
+ * wins, which is arbitrary but harmless: they resolve to the same thing, so
+ * either binding behaves identically.
+ */
+export type BindingIndex = {
+  familyByValue: Record<string, string>
+  weightByValue: Record<string, string>
+  /** Parallel to the pairing's steps, and so to the generated scale. */
+  sizeByStep: string[]
+  lineHeightByStep: (string | undefined)[]
+}
+
+export function buildBindingIndex(
+  rows: VariableRow[],
+  roles: Record<string, VariableRole>,
+  pairing: PairingResult,
+): BindingIndex {
+  return {
+    familyByValue: idsByValue(rowsWithRole(rows, roles, 'family')),
+    weightByValue: idsByValue(rowsWithRole(rows, roles, 'weight')),
+    sizeByStep: pairing.steps.map((step) => step.sizeVar.id),
+    lineHeightByStep: pairing.steps.map((step) => step.lineHeightVar?.id),
+  }
+}
+
+function idsByValue(rows: VariableRow[]): Record<string, string> {
+  const byValue: Record<string, string> = {}
+  for (const row of rows) {
+    if (typeof row.value !== 'string') continue
+    const value = row.value.trim()
+    if (value && !(value in byValue)) byValue[value] = row.id
+  }
+  return byValue
+}

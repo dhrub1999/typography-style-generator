@@ -1,4 +1,9 @@
-import type { GenerateResult, StyleRequest } from '../shared/messages'
+import type {
+  BindableField,
+  GenerateResult,
+  StyleBindings,
+  StyleRequest,
+} from '../shared/messages'
 import type { TextTransform } from '../core/types'
 import { faceKey, loadFonts } from './fonts'
 
@@ -13,7 +18,15 @@ export async function generateStyles(
   requests: StyleRequest[],
   onProgress: (done: number, total: number) => void,
 ): Promise<GenerateResult> {
-  const result: GenerateResult = { created: 0, updated: 0, unchanged: 0, skipped: [], failed: [] }
+  const result: GenerateResult = {
+    created: 0,
+    updated: 0,
+    unchanged: 0,
+    skipped: [],
+    failed: [],
+    bound: 0,
+    bindingFailures: [],
+  }
 
   // Load every distinct face up front. A style whose face is missing is skipped
   // rather than written with a substituted weight.
@@ -28,15 +41,23 @@ export async function generateStyles(
     } else {
       try {
         const previous = existing.get(request.name)
+        let style: TextStyle
         if (previous) {
+          style = previous
           result[applyToStyle(previous, request) ? 'updated' : 'unchanged'] += 1
         } else {
-          const style = figma.createTextStyle()
+          style = figma.createTextStyle()
           style.name = request.name
           style.setPluginData(PLUGIN_DATA_KEY, PLUGIN_DATA_VALUE)
           applyToStyle(style, request)
           existing.set(request.name, style)
           result.created += 1
+        }
+
+        // Bind *after* the raw values are in place, so a field whose binding
+        // fails still holds a correct literal rather than a Figma default.
+        if (request.bindings) {
+          await applyBindings(style, request.name, request.bindings, result)
         }
       } catch (error) {
         result.failed.push({ name: request.name, reason: describeError(error) })
@@ -52,6 +73,38 @@ export async function generateStyles(
 
   onProgress(requests.length, requests.length)
   return result
+}
+
+/**
+ * Binds text-style fields to their source variables (SPEC §5).
+ *
+ * This is the sharpest difference from copying values: changing `size/md` in the
+ * variables panel then updates every style using it, with no re-run.
+ *
+ * Failures are collected per field rather than thrown. SPEC §5 is explicit that
+ * an unsupported or rejected binding degrades to the raw value already written
+ * and is reported, instead of failing the style.
+ */
+async function applyBindings(
+  style: TextStyle,
+  name: string,
+  bindings: StyleBindings,
+  result: GenerateResult,
+): Promise<void> {
+  for (const [field, variableId] of Object.entries(bindings) as [BindableField, string][]) {
+    if (!variableId) continue
+    try {
+      const variable = await figma.variables.getVariableByIdAsync(variableId)
+      if (!variable) {
+        result.bindingFailures.push({ name, field, reason: 'Variable no longer exists' })
+        continue
+      }
+      style.setBoundVariable(field, variable)
+      result.bound += 1
+    } catch (error) {
+      result.bindingFailures.push({ name, field, reason: describeError(error) })
+    }
+  }
 }
 
 async function readExistingStyles(): Promise<Map<string, TextStyle>> {

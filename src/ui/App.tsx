@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { importJson, isJsonImportFailure, type JsonImportResult } from '../core/adapters/json'
 import { parseTokenList } from '../core/adapters/manual'
 import {
+  buildBindingIndex,
   classifyVariables,
   pairVariables,
   rowsWithRole,
@@ -10,6 +11,7 @@ import {
   type VariableRole,
   type VariableRow,
 } from '../core/adapters/variables'
+import { bindingsFor, boundFields } from '../core/bindings'
 import { parsePattern } from '../core/naming'
 import { toSavedPairing, toScaleSteps, type SavedPairing } from '../core/pairing'
 import { resolveStyles } from '../core/resolve'
@@ -137,6 +139,23 @@ export function App() {
     [styles, deselected],
   )
 
+  // Bind rather than copy, but only when the values actually came from variables
+  // (SPEC §5). JSON and manual sources have no variable to point at.
+  const bindingIndex = useMemo(
+    () => buildBindingIndex(variables, roles, pairing),
+    [variables, roles, pairing],
+  )
+
+  const bindingsByKey = useMemo(() => {
+    if (source !== 'variables') return undefined
+    const map: Record<string, string[]> = {}
+    for (const style of styles) {
+      const fields = boundFields(bindingsFor(style, bindingIndex))
+      if (fields.length > 0) map[style.key] = fields
+    }
+    return map
+  }, [source, styles, bindingIndex])
+
   const toggle = useCallback((key: string) => {
     setDeselected((previous) => {
       const next = new Set(previous)
@@ -175,18 +194,22 @@ export function App() {
     // the guesswork then happens at most once per file (SPEC §2.1).
     if (source === 'variables') confirmPairing()
 
-    const requests: StyleRequest[] = selected.map((style) => ({
-      name: style.name,
-      family: style.family,
-      weight: style.weight,
-      size: style.step.size,
-      lineHeight: style.step.lineHeight,
-      ...(style.step.letterSpacing !== undefined && { letterSpacing: style.step.letterSpacing }),
-      ...(style.step.textTransform !== undefined && { textTransform: style.step.textTransform }),
-      ...(style.step.paragraphSpacing !== undefined && {
-        paragraphSpacing: style.step.paragraphSpacing,
-      }),
-    }))
+    const requests: StyleRequest[] = selected.map((style) => {
+      const bindings = source === 'variables' ? bindingsFor(style, bindingIndex) : undefined
+      return {
+        name: style.name,
+        family: style.family,
+        weight: style.weight,
+        size: style.step.size,
+        lineHeight: style.step.lineHeight,
+        ...(style.step.letterSpacing !== undefined && { letterSpacing: style.step.letterSpacing }),
+        ...(style.step.textTransform !== undefined && { textTransform: style.step.textTransform }),
+        ...(style.step.paragraphSpacing !== undefined && {
+          paragraphSpacing: style.step.paragraphSpacing,
+        }),
+        ...(bindings && Object.keys(bindings).length > 0 && { bindings }),
+      }
+    })
     postToPlugin({ type: 'generate', styles: requests })
   }
 
@@ -280,6 +303,7 @@ export function App() {
           styles={styles}
           deselected={deselected}
           duplicateNames={duplicateNames}
+          bindingsByKey={bindingsByKey}
           onToggle={toggle}
           onSetAll={setAll}
         />

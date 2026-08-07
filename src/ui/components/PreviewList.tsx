@@ -13,12 +13,15 @@ export function PreviewList({
   styles,
   deselected,
   duplicateNames,
+  bindingsByKey,
   onToggle,
   onSetAll,
 }: {
   styles: GeneratedStyle[]
   deselected: ReadonlySet<string>
   duplicateNames: string[]
+  /** Style key → fields that will bind to a variable. Absent for other sources. */
+  bindingsByKey?: Record<string, string[]>
   onToggle: (key: string) => void
   onSetAll: (selected: boolean) => void
 }) {
@@ -53,6 +56,13 @@ export function PreviewList({
         </div>
       ))}
 
+      {bindingsByKey && Object.keys(bindingsByKey).length > 0 && (
+        <p className="hint">
+          🔗 marks fields bound to their source variables rather than copied.
+          Changing a variable then updates every style using it, with no re-run.
+        </p>
+      )}
+
       {duplicateNames.length > 0 && (
         <div className="banner">
           <span>⚠</span>
@@ -68,6 +78,7 @@ export function PreviewList({
         {styles.map((style) => {
           const unavailable = Boolean(style.unavailableReason)
           const checked = !unavailable && !deselected.has(style.key)
+          const bound = bindingsByKey?.[style.key]
           return (
             <li key={style.key} className={unavailable ? 'preview-row unavailable' : 'preview-row'}>
               <label title={style.unavailableReason}>
@@ -78,6 +89,14 @@ export function PreviewList({
                   onChange={() => onToggle(style.key)}
                 />
                 <span className="preview-name mono">{style.name}</span>
+                {bound && !unavailable && (
+                  <span
+                    className="link-badge"
+                    title={`Bound to variables: ${bound.join(', ')}. These stay live — changing the variable updates the style.`}
+                  >
+                    🔗
+                  </span>
+                )}
                 {duplicates.has(style.name) && !unavailable && (
                   <span className="tag tag-warning">duplicate</span>
                 )}

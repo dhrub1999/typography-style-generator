@@ -24,9 +24,22 @@ export function ResultSummary({ result, onDismiss }: { result: GenerateResult; o
             <strong>{entry.value}</strong> {entry.label}
           </li>
         ))}
+        {result.bound > 0 && (
+          <li>
+            🔗 <strong>{result.bound}</strong> {result.bound === 1 ? 'field' : 'fields'} bound to
+            variables
+          </li>
+        )}
         {result.skipped.length > 0 && (
           <li>
             <strong>{result.skipped.length}</strong> skipped — font not available
+          </li>
+        )}
+        {result.bindingFailures.length > 0 && (
+          <li>
+            <strong>{result.bindingFailures.length}</strong>{' '}
+            {result.bindingFailures.length === 1 ? 'field' : 'fields'} written as{' '}
+            {result.bindingFailures.length === 1 ? 'a value' : 'values'} — binding didn&rsquo;t take
           </li>
         )}
         {result.failed.length > 0 && (
@@ -43,6 +56,22 @@ export function ResultSummary({ result, onDismiss }: { result: GenerateResult; o
               <span className="mono">{failure.name}</span> — {failure.reason}
             </li>
           ))}
+        </ul>
+      )}
+
+      {result.bindingFailures.length > 0 && (
+        <ul className="errors">
+          {/* Named per style and field: "some bindings failed" is not actionable,
+              and the raw value is already correct, so this is information rather
+              than an error. */}
+          {result.bindingFailures.slice(0, 10).map((failure, index) => (
+            <li key={index} className="hint">
+              <span className="mono">{failure.name}</span> · {failure.field} — {failure.reason}
+            </li>
+          ))}
+          {result.bindingFailures.length > 10 && (
+            <li className="hint">…and {result.bindingFailures.length - 10} more</li>
+          )}
         </ul>
       )}
     </div>
