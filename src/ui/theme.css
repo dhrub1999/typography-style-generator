@@ -58,6 +58,13 @@ body {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  /* Figma opens the panel at 480px, but it is user-resizable and dist/ui.html
+     also gets opened directly while developing. Capping the whole app keeps the
+     header, scroll area and footer aligned at any width — without it the scale
+     editor's name field stretches across the viewport. */
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
 }
 
 h1 {
@@ -352,6 +359,94 @@ ul.preview {
 .tag-warning {
   background: var(--bg-warning-tertiary);
   color: var(--text-warning);
+}
+
+/* Provenance badges (SPEC §2.1). `inferred` is the only guess, so it is the only
+   one that reads as a warning — the others must not borrow its urgency. */
+.tag-saved {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+.tag-matched {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+
+.tag-inferred {
+  background: var(--bg-warning-tertiary);
+  color: var(--text-warning);
+}
+
+.tag-edited {
+  background: var(--bg-brand);
+  color: var(--text-onbrand);
+}
+
+/* ---------- source picker ---------- */
+
+.segmented {
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+}
+
+.segment {
+  flex: 1;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  border-radius: 3px;
+}
+
+.segment:hover:not(:disabled):not(.segment-active) {
+  background: var(--bg-hover);
+}
+
+.segment-active {
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ---------- variable roles ---------- */
+
+table.roles {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.roles td {
+  padding: 2px 4px 2px 0;
+  vertical-align: middle;
+}
+
+table.roles tr.muted .roles-name,
+table.roles tr.muted .roles-value {
+  color: var(--text-disabled);
+}
+
+.roles-name {
+  max-width: 0; /* lets the ellipsis engage inside a table cell */
+  width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.roles-value {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.roles-select {
+  width: 110px;
+}
+
+table.scale td.numeric,
+table.scale th.numeric {
+  text-align: right;
 }
 
 /* ---------- result ---------- */

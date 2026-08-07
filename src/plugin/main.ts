@@ -1,6 +1,8 @@
 import type { PluginMessage, UiMessage } from '../shared/messages'
 import { readFontIndex } from './fonts'
+import { readSavedPairing, writeSavedPairing } from './storage'
 import { generateStyles } from './styles'
+import { readVariableRows } from './variables'
 
 figma.showUI(__html__, { width: 480, height: 640, themeColors: true })
 
@@ -12,7 +14,16 @@ figma.ui.onmessage = async (message: UiMessage) => {
   try {
     switch (message.type) {
       case 'ui-ready': {
-        post({ type: 'init', fonts: await readFontIndex() })
+        post({
+          type: 'init',
+          fonts: await readFontIndex(),
+          variables: await readVariableRows(),
+          savedPairing: readSavedPairing(),
+        })
+        break
+      }
+      case 'save-pairing': {
+        writeSavedPairing(message.pairing)
         break
       }
       case 'generate': {

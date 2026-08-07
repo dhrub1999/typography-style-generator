@@ -1,15 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { parseTokenList } from '../core/adapters/manual'
+import {
+  classifyVariables,
+  pairVariables,
+  rowsWithRole,
+  stringValues,
+  toNumericVariables,
+  type VariableRole,
+  type VariableRow,
+} from '../core/adapters/variables'
 import { parsePattern } from '../core/naming'
+import { toSavedPairing, toScaleSteps, type SavedPairing } from '../core/pairing'
 import { resolveStyles } from '../core/resolve'
-import type { ScaleStep } from '../core/types'
+import type { ScaleStep, SourceKind, TokenSet } from '../core/types'
 import type { FontIndex, GenerateResult, PluginMessage, StyleRequest } from '../shared/messages'
 import { postToPlugin, usePluginMessages } from './bridge'
 import { NamePattern } from './components/NamePattern'
 import { PreviewList } from './components/PreviewList'
 import { ResultSummary } from './components/ResultSummary'
 import { ScaleEditor } from './components/ScaleEditor'
+import { SourcePicker } from './components/SourcePicker'
 import { TokenList } from './components/TokenList'
-import { parseTokenList } from '../core/adapters/manual'
+import { VariableRoles } from './components/VariableRoles'
+import { VariableScaleEditor } from './components/VariableScaleEditor'
 
 const DEFAULT_SCALE: ScaleStep[] = [
   { name: 'xs', size: 12, lineHeight: 16 },
@@ -18,11 +31,24 @@ const DEFAULT_SCALE: ScaleStep[] = [
   { name: 'lg', size: 20, lineHeight: 28 },
 ]
 
+const EMPTY_TOKENS: TokenSet = { families: [], weights: [], scale: [] }
+
 export function App() {
   const [fonts, setFonts] = useState<FontIndex>()
+  const [source, setSource] = useState<SourceKind>('manual')
+
+  // Manual source
   const [familiesInput, setFamiliesInput] = useState('Inter')
   const [weightsInput, setWeightsInput] = useState('Regular, Medium, Bold')
   const [scale, setScale] = useState<ScaleStep[]>(DEFAULT_SCALE)
+
+  // Variables source
+  const [variables, setVariables] = useState<VariableRow[]>([])
+  const [roles, setRoles] = useState<Record<string, VariableRole>>({})
+  const [savedPairing, setSavedPairing] = useState<SavedPairing>({})
+  /** Pairings changed this session but not yet written to the document. */
+  const [overrides, setOverrides] = useState<SavedPairing>({})
+
   const [pattern, setPattern] = useState('{family}/{weight}/{step}')
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -34,6 +60,9 @@ export function App() {
     switch (message.type) {
       case 'init':
         setFonts(message.fonts)
+        setVariables(message.variables)
+        setRoles(classifyVariables(message.variables).roles)
+        setSavedPairing(message.savedPairing)
         break
       case 'progress':
         setProgress({ done: message.done, total: message.total })
@@ -54,10 +83,38 @@ export function App() {
   usePluginMessages(onMessage)
   useEffect(() => postToPlugin({ type: 'ui-ready' }), [])
 
-  const tokens = useMemo(
-    () => ({ families: parseTokenList(familiesInput), weights: parseTokenList(weightsInput), scale }),
-    [familiesInput, weightsInput, scale],
+  const effectivePairing = useMemo(
+    () => ({ ...savedPairing, ...overrides }),
+    [savedPairing, overrides],
   )
+
+  const pairing = useMemo(
+    () => pairVariables(variables, roles, effectivePairing),
+    [variables, roles, effectivePairing],
+  )
+
+  const lineHeightOptions = useMemo(
+    () => toNumericVariables(rowsWithRole(variables, roles, 'lineHeight')),
+    [variables, roles],
+  )
+
+  const tokens: TokenSet = useMemo(() => {
+    if (source === 'manual') {
+      return {
+        families: parseTokenList(familiesInput),
+        weights: parseTokenList(weightsInput),
+        scale,
+      }
+    }
+    if (source === 'variables') {
+      return {
+        families: stringValues(rowsWithRole(variables, roles, 'family')),
+        weights: stringValues(rowsWithRole(variables, roles, 'weight')),
+        scale: toScaleSteps(pairing),
+      }
+    }
+    return EMPTY_TOKENS
+  }, [source, familiesInput, weightsInput, scale, variables, roles, pairing])
 
   const parsed = useMemo(() => parsePattern(pattern), [pattern])
   const patternValid = !('errors' in parsed)
@@ -86,11 +143,30 @@ export function App() {
     [styles],
   )
 
+  const confirmPairing = useCallback(() => {
+    const pairingToSave = toSavedPairing(pairing.steps)
+    postToPlugin({ type: 'save-pairing', pairing: pairingToSave })
+    setSavedPairing(pairingToSave)
+    setOverrides({})
+  }, [pairing])
+
+  const editedSizeIds = useMemo(() => new Set(Object.keys(overrides)), [overrides])
+  const pairingConfirmed =
+    source === 'variables' &&
+    pairing.steps.length > 0 &&
+    editedSizeIds.size === 0 &&
+    pairing.steps.every((step) => step.provenance === 'saved')
+
   const generate = () => {
     setError(undefined)
     setResult(undefined)
     setBusy(true)
     setProgress({ done: 0, total: selected.length })
+
+    // Generating is a commitment to the pairing on screen, so persist it too —
+    // the guesswork then happens at most once per file (SPEC §2.1).
+    if (source === 'variables') confirmPairing()
+
     const requests: StyleRequest[] = selected.map((style) => ({
       name: style.name,
       family: style.family,
@@ -99,7 +175,9 @@ export function App() {
       lineHeight: style.step.lineHeight,
       ...(style.step.letterSpacing !== undefined && { letterSpacing: style.step.letterSpacing }),
       ...(style.step.textTransform !== undefined && { textTransform: style.step.textTransform }),
-      ...(style.step.paragraphSpacing !== undefined && { paragraphSpacing: style.step.paragraphSpacing }),
+      ...(style.step.paragraphSpacing !== undefined && {
+        paragraphSpacing: style.step.paragraphSpacing,
+      }),
     }))
     postToPlugin({ type: 'generate', styles: requests })
   }
@@ -120,20 +198,52 @@ export function App() {
 
         {result && <ResultSummary result={result} onDismiss={() => setResult(undefined)} />}
 
-        <TokenList
-          label="Font families"
-          hint="comma separated"
-          value={familiesInput}
-          onChange={setFamiliesInput}
-        />
-        <TokenList
-          label="Weights"
-          hint="Figma style names"
-          value={weightsInput}
-          onChange={setWeightsInput}
+        <SourcePicker
+          source={source}
+          onChange={setSource}
+          options={[
+            { value: 'manual', label: 'Manual' },
+            { value: 'variables', label: 'Variables' },
+          ]}
         />
 
-        <ScaleEditor scale={scale} onChange={setScale} />
+        {source === 'manual' ? (
+          <>
+            <TokenList
+              label="Font families"
+              hint="comma separated"
+              value={familiesInput}
+              onChange={setFamiliesInput}
+            />
+            <TokenList
+              label="Weights"
+              hint="Figma style names"
+              value={weightsInput}
+              onChange={setWeightsInput}
+            />
+            <ScaleEditor scale={scale} onChange={setScale} />
+          </>
+        ) : (
+          <>
+            <VariableRoles
+              variables={variables}
+              roles={roles}
+              onChange={(id, role) => setRoles((previous) => ({ ...previous, [id]: role }))}
+            />
+            <DerivedAxis label="Font families" values={tokens.families} />
+            <DerivedAxis label="Weights" values={tokens.weights} />
+            <VariableScaleEditor
+              pairing={pairing}
+              lineHeightOptions={lineHeightOptions}
+              editedSizeIds={editedSizeIds}
+              confirmed={pairingConfirmed}
+              onConfirm={confirmPairing}
+              onPair={(sizeId, lineHeightId) =>
+                setOverrides((previous) => ({ ...previous, [sizeId]: lineHeightId }))
+              }
+            />
+          </>
+        )}
 
         <NamePattern pattern={pattern} onChange={setPattern} sample={styles[0]} />
 
@@ -164,5 +274,28 @@ export function App() {
         </button>
       </footer>
     </main>
+  )
+}
+
+/** Read-only axis display for the Variables source — the values come from tokens. */
+function DerivedAxis({ label, values }: { label: string; values: string[] }) {
+  return (
+    <div className="section">
+      <div className="row spread">
+        <label>{label}</label>
+        <span className="hint">{values.length} from variables</span>
+      </div>
+      {values.length > 0 ? (
+        <div className="presets">
+          {values.map((value) => (
+            <span key={value} className="chip">
+              {value}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="hint">None assigned yet.</p>
+      )}
+    </div>
   )
 }

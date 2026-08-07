@@ -1,4 +1,8 @@
+import type { VariableRow } from '../core/adapters/variables'
+import type { SavedPairing } from '../core/pairing'
 import type { TextTransform } from '../core/types'
+
+export type { VariableRow }
 
 /**
  * The UI ↔ plugin contract. Imported by both threads so a change to one side
@@ -10,6 +14,7 @@ import type { TextTransform } from '../core/types'
 
 /** family → available style names, e.g. `{ Inter: ['Regular', 'Bold'] }` (SPEC §7). */
 export type FontIndex = Record<string, string[]>
+
 
 /** One style to write, fully resolved. The plugin thread does no naming or maths. */
 export type StyleRequest = {
@@ -43,7 +48,7 @@ export type GenerateResult = {
 
 /** Plugin → UI. */
 export type PluginMessage =
-  | { type: 'init'; fonts: FontIndex }
+  | { type: 'init'; fonts: FontIndex; variables: VariableRow[]; savedPairing: SavedPairing }
   | { type: 'progress'; done: number; total: number }
   | { type: 'result'; result: GenerateResult }
   | { type: 'error'; message: string }
@@ -52,4 +57,6 @@ export type PluginMessage =
 export type UiMessage =
   | { type: 'ui-ready' }
   | { type: 'generate'; styles: StyleRequest[] }
+  /** Written when the user confirms the scale editor, so guesswork happens once. */
+  | { type: 'save-pairing'; pairing: SavedPairing }
   | { type: 'resize'; width: number; height: number }
