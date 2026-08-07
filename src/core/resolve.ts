@@ -1,6 +1,6 @@
 import { buildCandidates } from './combinations'
 import { formatName, normaliseStyleName, type ParsedPattern } from './naming'
-import type { GeneratedStyle, TokenSet } from './types'
+import type { GeneratedStyle, StyleGroup, TokenSet } from './types'
 
 /** family → available style names. Structurally the shared `FontIndex`. */
 export type FontAvailability = Record<string, string[]>
@@ -27,10 +27,11 @@ export function resolveStyles(
   tokens: TokenSet,
   pattern: ParsedPattern,
   fonts?: FontAvailability,
+  groups?: StyleGroup[],
 ): Resolution {
   const seen = new Map<string, number>()
 
-  const styles = buildCandidates(tokens).map((candidate): GeneratedStyle => {
+  const styles = buildCandidates(tokens, groups).map((candidate): GeneratedStyle => {
     const name = normaliseStyleName(formatName(pattern, candidate))
     seen.set(name, (seen.get(name) ?? 0) + 1)
     const unavailableReason = describeUnavailable(candidate.family, candidate.weight, fonts)

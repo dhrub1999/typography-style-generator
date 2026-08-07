@@ -1,7 +1,7 @@
 import type { VariableRow } from '../core/adapters/variables'
-import type { StyleProperties, StyleSnapshot } from '../core/types'
+import type { StyleGroup, StyleProperties, StyleSnapshot } from '../core/types'
 
-export type { StyleSnapshot, VariableRow }
+export type { StyleGroup, StyleSnapshot, VariableRow }
 
 /**
  * The UI ↔ plugin contract. Imported by both threads so a change to one side
@@ -70,6 +70,8 @@ export type PluginMessage =
       type: 'init'
       fonts: FontIndex
       variables: VariableRow[]
+      /** Style groups previously saved to this document (SPEC §1 scoping). */
+      groups: StyleGroup[]
       /** Startup reads that failed. The rest of init is still usable. */
       warnings: string[]
     }
@@ -85,4 +87,6 @@ export type UiMessage =
   | { type: 'generate'; styles: StyleRequest[] }
   /** Orphan removal. Only ever ids the user clicked Delete on, one row at a time. */
   | { type: 'delete-styles'; ids: string[] }
+  /** Persist the group setup to the document, so it survives closing the plugin. */
+  | { type: 'save-groups'; groups: StyleGroup[] }
   | { type: 'resize'; width: number; height: number }

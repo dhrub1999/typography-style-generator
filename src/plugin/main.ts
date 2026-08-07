@@ -1,5 +1,6 @@
 import type { PluginMessage, UiMessage } from '../shared/messages'
 import { readFontIndex } from './fonts'
+import { readGroups, writeGroups } from './storage'
 import { deleteStyles, generateStyles, readStyleSnapshots } from './styles'
 import { readVariableRows } from './variables'
 
@@ -40,8 +41,9 @@ figma.ui.onmessage = async (message: UiMessage) => {
         const warnings: string[] = []
         const fonts = await attempt('fonts', warnings, readFontIndex, {})
         const variables = await attempt('variables', warnings, readVariableRows, [])
+        const groups = await attempt('saved groups', warnings, readGroups, [])
 
-        post({ type: 'init', fonts, variables, warnings })
+        post({ type: 'init', fonts, variables, groups, warnings })
         post({
           type: 'styles',
           styles: await attempt('text styles', warnings, readStyleSnapshots, []),
@@ -56,6 +58,10 @@ figma.ui.onmessage = async (message: UiMessage) => {
         // Re-read rather than patching the UI's copy: the file is the truth, and
         // the next diff has to be against what is actually there now.
         post({ type: 'styles', styles: await readStyleSnapshots() })
+        break
+      }
+      case 'save-groups': {
+        writeGroups(message.groups)
         break
       }
       case 'delete-styles': {

@@ -281,6 +281,78 @@ button:disabled {
   color: var(--text);
 }
 
+/* ---------- groups ---------- */
+
+.group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.group-open {
+  border-color: var(--border-brand);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 2px;
+}
+
+.group-toggle {
+  width: 18px;
+  padding: 0;
+}
+
+.group-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  border-color: transparent;
+  background: transparent;
+}
+
+.group-name:hover {
+  border-color: var(--border);
+}
+
+.group-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--border);
+}
+
+.range input[type='number'] {
+  width: 64px;
+}
+
+/* Chips double as removable pool entries, so the label and its × sit together. */
+.chip-remove {
+  padding: 0 0 0 4px;
+  color: inherit;
+  font-size: 10px;
+  opacity: 0.5;
+}
+
+.chip-remove:hover {
+  opacity: 1;
+}
+
+.chip-added {
+  border-style: dashed;
+  border-color: var(--border-brand);
+  color: var(--text);
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
 /* ---------- scale editor ---------- */
 
 table.scale {

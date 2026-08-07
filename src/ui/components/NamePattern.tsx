@@ -1,4 +1,4 @@
-import { PRESETS, TOKENS, formatName, normaliseStyleName } from '../../core/naming'
+import { GROUP_PRESETS, PRESETS, TOKENS, formatName, normaliseStyleName } from '../../core/naming'
 import type { PatternError } from '../../core/naming'
 import type { StyleCandidate } from '../../core/types'
 import { parsePattern } from '../../core/naming'
@@ -12,11 +12,15 @@ export function NamePattern({
   pattern,
   onChange,
   sample,
+  grouped = false,
 }: {
   pattern: string
   onChange: (pattern: string) => void
   sample?: StyleCandidate
+  /** Offers group-first presets, where the family is implied by the group. */
+  grouped?: boolean
 }) {
+  const presets = grouped ? GROUP_PRESETS : PRESETS
   const parsed = parsePattern(pattern)
   const errors: PatternError[] = 'errors' in parsed ? parsed.errors : []
   const preview = 'errors' in parsed || !sample ? null : normaliseStyleName(formatName(parsed, sample))
@@ -26,7 +30,7 @@ export function NamePattern({
       <h2>Name pattern</h2>
 
       <div className="presets">
-        {PRESETS.map((preset) => (
+        {presets.map((preset) => (
           <button
             key={preset.pattern}
             type="button"

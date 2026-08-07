@@ -12,9 +12,10 @@ import {
 } from '../core/adapters/variables'
 import { bindingsFor, boundFields } from '../core/bindings'
 import { diffStyles, type DesiredStyle } from '../core/diff'
+import { groupFromPool, pruneGroups, suggestGroups } from '../core/groups'
 import { parsePattern } from '../core/naming'
 import { resolveStyles } from '../core/resolve'
-import type { ScaleStep, SourceKind, TokenSet } from '../core/types'
+import type { ScaleStep, SourceKind, StyleGroup, TokenSet } from '../core/types'
 import type {
   FontIndex,
   GenerateResult,
@@ -24,6 +25,8 @@ import type {
 } from '../shared/messages'
 import { postToPlugin, usePluginMessages } from './bridge'
 import { DiffPanel } from './components/DiffPanel'
+import { GroupEditor } from './components/GroupEditor'
+import { PoolEditor } from './components/PoolEditor'
 import { NamePattern } from './components/NamePattern'
 import { PreviewList } from './components/PreviewList'
 import { ResultSummary } from './components/ResultSummary'
@@ -45,6 +48,9 @@ const DEFAULT_SCALE: ScaleStep[] = [
 
 const EMPTY_TOKENS: TokenSet = { families: [], weights: [], scale: [] }
 
+const DEFAULT_PATTERN = '{family}/{weight}/{step}'
+const DEFAULT_GROUP_PATTERN = '{group}/{weight}/{step}'
+
 export function App() {
   const [fonts, setFonts] = useState<FontIndex>()
   const [source, setSource] = useState<SourceKind>('manual')
@@ -62,7 +68,12 @@ export function App() {
   const [jsonText, setJsonText] = useState('')
   const [jsonResult, setJsonResult] = useState<JsonImportResult>()
 
-  const [pattern, setPattern] = useState('{family}/{weight}/{step}')
+  // Groups and pool edits sit on top of whatever the source produced.
+  const [groups, setGroups] = useState<StyleGroup[]>([])
+  const [useGroups, setUseGroups] = useState(false)
+  const [poolOverride, setPoolOverride] = useState<TokenSet>()
+
+  const [pattern, setPattern] = useState(DEFAULT_PATTERN)
   const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set())
   const [existingStyles, setExistingStyles] = useState<StyleSnapshot[]>([])
   const [busy, setBusy] = useState(false)
@@ -78,6 +89,15 @@ export function App() {
         setVariables(message.variables)
         setRoles(classifyVariables(message.variables).roles)
         setWarnings(message.warnings)
+        if (message.groups.length > 0) {
+          setGroups(message.groups)
+          setUseGroups(true)
+          // Restore the group-first pattern too. Styles are matched by name on
+          // regeneration, so coming back with {family} after generating with
+          // {group} would create a second copy of everything instead of
+          // updating what is already there.
+          setPattern((current) => (current === DEFAULT_PATTERN ? DEFAULT_GROUP_PATTERN : current))
+        }
         break
       case 'styles':
         setExistingStyles(message.styles)
@@ -101,7 +121,7 @@ export function App() {
   usePluginMessages(onMessage)
   useEffect(() => postToPlugin({ type: 'ui-ready' }), [])
 
-  const tokens: TokenSet = useMemo(() => {
+  const sourceTokens: TokenSet = useMemo(() => {
     if (source === 'manual') {
       return {
         families: parseTokenList(familiesInput),
@@ -120,12 +140,26 @@ export function App() {
     return EMPTY_TOKENS
   }, [source, familiesInput, weightsInput, scale, variables, roles, jsonResult])
 
+  /** The source's output, plus any additions or removals made in the pool editor. */
+  const tokens = poolOverride ?? sourceTokens
+
+  // A group can outlive what it references — a variable deleted, a file
+  // reimported. Pruning keeps the counts honest instead of showing membership
+  // that would silently generate nothing.
+  const activeGroups = useMemo(
+    () => (useGroups ? pruneGroups(groups, tokens) : undefined),
+    [useGroups, groups, tokens],
+  )
+
   const parsed = useMemo(() => parsePattern(pattern), [pattern])
   const patternValid = !('errors' in parsed)
 
   const { styles, duplicateNames } = useMemo(
-    () => (patternValid ? resolveStyles(tokens, parsed, fonts) : { styles: [], duplicateNames: [] }),
-    [tokens, parsed, patternValid, fonts],
+    () =>
+      patternValid
+        ? resolveStyles(tokens, parsed, fonts, activeGroups)
+        : { styles: [], duplicateNames: [] },
+    [tokens, parsed, patternValid, fonts, activeGroups],
   )
 
   const selected = useMemo(
@@ -195,7 +229,20 @@ export function App() {
     [styles],
   )
 
+  /** Persists on every edit — a group setup is cheap to write and annoying to redo. */
+  const commitGroups = useCallback((next: StyleGroup[]) => {
+    setGroups(next)
+    postToPlugin({ type: 'save-groups', groups: next })
+  }, [])
 
+  const enableGroups = () => {
+    setUseGroups(true)
+    // Seeded with a heading/body split rather than an empty list: two roughly
+    // right groups are far quicker to adjust than two built from nothing across
+    // twenty sizes.
+    if (groups.length === 0) commitGroups(suggestGroups(tokens))
+    if (pattern === DEFAULT_PATTERN) setPattern(DEFAULT_GROUP_PATTERN)
+  }
 
   const generate = () => {
     setError(undefined)
@@ -306,7 +353,65 @@ export function App() {
           </>
         )}
 
-        <NamePattern pattern={pattern} onChange={setPattern} sample={styles[0]} />
+        <PoolEditor
+          tokens={tokens}
+          sourceTokens={sourceTokens}
+          editable={source !== 'manual'}
+          onChange={setPoolOverride}
+          onReset={() => setPoolOverride(undefined)}
+        />
+
+        <div className="section">
+          <div className="row spread">
+            <label htmlFor="use-groups">Scope by group</label>
+            <label className="switch">
+              <input
+                id="use-groups"
+                type="checkbox"
+                checked={useGroups}
+                onChange={(e) => (e.target.checked ? enableGroups() : setUseGroups(false))}
+              />
+              <span className="hint">
+                {useGroups ? 'on' : 'off — every combination is generated'}
+              </span>
+            </label>
+          </div>
+          {!useGroups && tokens.families.length > 1 && (
+            <p className="hint">
+              With {tokens.families.length} families and {tokens.scale.length} sizes this generates{' '}
+              {tokens.families.length * tokens.weights.length * tokens.scale.length} styles,
+              including every family at every size. Groups scope that down.
+            </p>
+          )}
+        </div>
+
+        {useGroups && (
+          <GroupEditor
+            groups={groups}
+            tokens={tokens}
+            onChange={(next) => commitGroups(groups.map((g) => (g.id === next.id ? next : g)))}
+            onAdd={() =>
+              commitGroups([
+                ...groups,
+                { ...groupFromPool(tokens, `group-${groups.length + 1}`, 'New group'), stepIds: [] },
+              ])
+            }
+            onDuplicate={(group) =>
+              commitGroups([
+                ...groups,
+                { ...group, id: `${group.id}-copy-${groups.length}`, name: `${group.name} copy` },
+              ])
+            }
+            onRemove={(id) => commitGroups(groups.filter((g) => g.id !== id))}
+          />
+        )}
+
+        <NamePattern
+          pattern={pattern}
+          onChange={setPattern}
+          sample={styles[0]}
+          grouped={useGroups}
+        />
 
         <PreviewList
           styles={styles}

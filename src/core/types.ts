@@ -40,6 +40,29 @@ export type TokenSet = {
 export type SourceKind = 'variables' | 'json' | 'manual'
 
 /**
+ * A named subset of the token pool.
+ *
+ * The full `families × weights × scale` product is too coarse for a real design
+ * system: it pairs a display face with 11px and a body face with 96px, and gives
+ * headings an ExtraLight nobody will use. A group states one intent — "Heading
+ * is Gambetta, in these three weights, at these seven sizes" — and generation is
+ * the union of every group's own product.
+ *
+ * Scales to any number of families, and lets one family play two roles: Display
+ * and Heading can both be Gambetta with different weights and sizes, which a
+ * per-family limit could not express.
+ */
+export type StyleGroup = {
+  id: string
+  /** "Heading", "Body". Available in the name pattern as `{group}`. */
+  name: string
+  families: string[]
+  weights: string[]
+  /** References `ScaleStep.id`, so a rename or reorder can't break membership. */
+  stepIds: string[]
+}
+
+/**
  * Which source variable each value came from, when the source is Figma Variables.
  * Carried alongside the resolved values so the binding pass (SPEC §5) can bind
  * rather than copy. Keyed by variable ID, never by name.
@@ -59,6 +82,8 @@ export type StyleCandidate = {
   weight: string
   step: ScaleStep
   stepIndex: number
+  /** The group that produced this combination, when groups are in use. */
+  group?: string
 }
 
 /** A candidate that has been named and checked for font availability. */

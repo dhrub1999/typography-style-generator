@@ -9,7 +9,7 @@ import type { ScaleStep, StyleCandidate } from './types'
  * a scale step named `Heading/H4` reaches semantic naming with no extra machinery.
  */
 
-export const TOKENS = ['family', 'weight', 'size', 'lineHeight', 'step'] as const
+export const TOKENS = ['group', 'family', 'weight', 'size', 'lineHeight', 'step'] as const
 export type TokenName = (typeof TOKENS)[number]
 
 export const FILTERS = ['lower', 'upper', 'capitalize'] as const
@@ -19,6 +19,18 @@ export const PRESETS = [
   { label: 'Family / Weight / Step', pattern: '{family}/{weight}/{step}' },
   { label: 'Weight Step', pattern: '{weight} {step}' },
   { label: 'Typography / Family / Weight / Step', pattern: 'Typography/{family}/{weight}/{step}' },
+] as const
+
+/**
+ * Offered instead of PRESETS once groups are in use.
+ *
+ * With a group per role the family is implied by the group, so `Heading/Bold/40`
+ * says more than `Gambetta/Bold/40` and stays right if the face is ever swapped.
+ */
+export const GROUP_PRESETS = [
+  { label: 'Group / Weight / Step', pattern: '{group}/{weight}/{step}' },
+  { label: 'Group / Step / Weight', pattern: '{group}/{step}/{weight}' },
+  { label: 'Group / Family / Weight / Step', pattern: '{group}/{family}/{weight}/{step}' },
 ] as const
 
 type Segment = { literal: string } | { token: TokenName; filter?: FilterName }
@@ -135,6 +147,10 @@ function tokenValue(token: TokenName, candidate: StyleCandidate): string {
         : `${candidate.step.lineHeightPercent}`
     case 'step':
       return stepLabel(candidate.step)
+    case 'group':
+      // Empty when groups are off; normaliseStyleName then collapses the gap
+      // rather than leaving a nameless folder in the style list.
+      return candidate.group ?? ''
   }
 }
 

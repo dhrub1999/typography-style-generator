@@ -11,18 +11,22 @@ See [`SPEC.md`](./SPEC.md) for the full behaviour spec.
 
 ## What it does
 
+- **Style groups.** Named subsets — "Heading is Gambetta, in three weights, at seven sizes" —
+  generated as the union of each group's own product. Without them a two-family, ten-weight,
+  thirteen-size pool generates 260 styles including a display face at 11px and a body face at 96px;
+  with them it generates the 81 you actually want. One family can play two roles, and the pool of
+  families, weights and sizes is editable regardless of source.
 - **Three token sources.** Figma local Variables, a JSON import (DTCG or Tokens Studio, detected
   rather than asked for), or manual entry. Everything downstream is source-agnostic.
-- **Size ↔ line-height pairing** for the Variables source, badged `saved` / `matched` / `inferred`
-  so a guess never looks like a confirmed fact. Confirming writes the mapping to the file, keyed by
-  variable ID so renaming a variable doesn't lose it.
+- **Line height as an optional percentage**, defaulting to Figma's AUTO. Percent survives a size
+  change, and there is no second list of numbers to match sizes against — so nothing is guessed.
 - **A naming engine** with presets and a live preview. `{family}/{weight}/{step}` and friends;
   `/` nests as a folder. An unknown token or a pattern that maps two combinations onto one name
   blocks the run rather than producing wrong names.
 - **A preview** of every resulting style with per-row toggles, before anything is written.
-- **Variable binding.** When the source is Variables, `fontFamily`, `fontStyle`, `fontSize` and
-  `lineHeight` bind to their source variables rather than being copied, so changing a variable
-  updates every style using it with no re-run.
+- **Variable binding.** When the source is Variables, `fontFamily`, `fontStyle` and `fontSize` bind
+  to their source variables rather than being copied, so changing a variable updates every style
+  using it with no re-run.
 - **Regeneration.** Existing styles match by name and are patched in place, so text layers keep
   their style link. Styles the plugin made that no longer map to a token are surfaced with per-row
   Delete / Keep and are never removed automatically.
@@ -36,7 +40,7 @@ See [`SPEC.md`](./SPEC.md) for the full behaviour spec.
 bun install
 bun run build      # → dist/ui.html + dist/plugin.js
 bun run dev        # rebuild both bundles on change
-bun run test       # vitest over src/core
+bun run test       # vitest over src/core and the pure parts of src/plugin
 bun run typecheck  # tsc -b across all three projects
 ```
 
@@ -50,7 +54,7 @@ rather than by convention:
 
 | Path | Runs in | Notes |
 |---|---|---|
-| `src/core` | anywhere | Pure. No `figma.*`, no React, no DOM. Token adapters, combination generation, the naming engine, pairing, diffing. This is the only layer with unit tests. |
+| `src/core` | anywhere | Pure. No `figma.*`, no React, no DOM. Token adapters, combination generation, the naming engine, grouping, diffing. Carries almost all the tests. |
 | `src/plugin` | Figma sandbox | The `figma.*` API. Bundled by esbuild to a single IIFE — the sandbox has no module loader. |
 | `src/ui` | iframe | React. Bundled by Vite into one self-contained HTML file, since the iframe has no dev server and no origin. |
 | `src/shared` | both | Just the UI ↔ plugin message union. |
@@ -70,14 +74,16 @@ reference inside it fails the build.
 - **Optional per-step fields reset when cleared.** A blank letter spacing writes Figma's default
   rather than leaving the previous value in place, so the generated styles always match the tokens.
 - **DTCG line height is ambiguous by design.** The spec types it as a unitless multiplier while most
-  real files use a dimension, so a bare number below 4 is read as a multiplier and anything else as
-  pixels.
+  real files use a dimension. A bare number below 4 is read as a multiplier, an explicit `%` as
+  itself, and an absolute length as a proportion of the size it sits on. All three become a percent.
+- **Line height is never bound to a variable**, because it is a proportion rather than a value any
+  variable holds. Family, style and size still bind.
 
 ## Data written to your file
 
-The plugin stores the confirmed size ↔ line-height pairing on the document root via
-`setSharedPluginData` under the `typography-style-generator` namespace. This is deliberate: the
-pairing is a property of the file's tokens rather than of one designer, so a teammate opening the
-same file doesn't have to redo the confirmation. Nothing else is written outside the Text Styles
-you generate, and generated styles are tagged with plugin data so regeneration can tell them apart
+The plugin stores your style groups on the document root via `setSharedPluginData` under the
+`typography_style_generator` namespace. This is deliberate: a group setup describes the file's own
+type system, so a teammate opening it should get the same scoping rather than rebuilding it.
+
+Nothing else is written outside the Text Styles you generate, and generated styles are tagged with plugin data so regeneration can tell them apart
 from hand-made ones.
