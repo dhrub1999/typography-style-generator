@@ -1,75 +1,47 @@
-# React + TypeScript + Vite
+# Typography Style Generator
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A Figma plugin that generates Text Styles from a token set as `families × weights × scale`.
 
-Currently, two official plugins are available:
+Tokens can come from Figma local Variables, a JSON import (DTCG or Tokens Studio), or manual
+entry. Every run passes through a preview where you can see and deselect individual combinations
+before anything is written to the file. Re-running matches existing styles by name and patches
+only what changed, so text layers keep their style links.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+See [`SPEC.md`](./SPEC.md) for the full behaviour spec.
 
-## React Compiler
+## Development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+bun install
+bun run build      # → dist/ui.html + dist/plugin.js
+bun run dev        # rebuild both bundles on change
+bun run test       # vitest over src/core
+bun run typecheck  # tsc -b across all three projects
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Then in Figma: **Plugins → Development → Import plugin from manifest…** and pick `manifest.json`.
+After a rebuild, re-run the plugin to pick up changes.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Architecture
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Three source trees, each with its own tsconfig so the boundaries are enforced by the type checker
+rather than by convention:
 
-```
+| Path | Runs in | Notes |
+|---|---|---|
+| `src/core` | anywhere | Pure. No `figma.*`, no React, no DOM. Token adapters, combination generation, the naming engine, pairing, diffing. This is the only layer with unit tests. |
+| `src/plugin` | Figma sandbox | The `figma.*` API. Bundled by esbuild to a single IIFE — the sandbox has no module loader. |
+| `src/ui` | iframe | React. Bundled by Vite into one self-contained HTML file, since the iframe has no dev server and no origin. |
+| `src/shared` | both | Just the UI ↔ plugin message union. |
+
+`src/core` is included in both the app and plugin tsconfigs, so a stray `figma.` or `document.`
+reference inside it fails the build.
+
+## Data written to your file
+
+The plugin stores the confirmed size ↔ line-height pairing on the document root via
+`setSharedPluginData` under the `typography-style-generator` namespace. This is deliberate: the
+pairing is a property of the file's tokens rather than of one designer, so a teammate opening the
+same file doesn't have to redo the confirmation. Nothing else is written outside the Text Styles
+you generate, and generated styles are tagged with plugin data so regeneration can tell them apart
+from hand-made ones.

@@ -1,0 +1,13 @@
+{
+  "name": "Typography Style Generator",
+  "id": "typography-style-generator",
+  "api": "1.0.0",
+  "main": "dist/plugin.js",
+  "ui": "dist/ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "reasoning": "Everything runs locally. JSON token import is paste or file upload, never fetched."
+  }
+}

@@ -1,0 +1,229 @@
+/*
+ * Figma injects --figma-color-* custom properties into the plugin iframe when the
+ * plugin is opened with `themeColors: true`, and swaps them when the user changes
+ * theme. Building on them means light/dark tracks the host for free — so no color
+ * below is a literal, with the exception of the fallbacks after each var().
+ */
+
+:root {
+  --font-ui: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+
+  --bg: var(--figma-color-bg, #ffffff);
+  --bg-secondary: var(--figma-color-bg-secondary, #f5f5f5);
+  --bg-hover: var(--figma-color-bg-hover, rgba(0, 0, 0, 0.06));
+  --bg-selected: var(--figma-color-bg-selected, #e5f4ff);
+  --bg-brand: var(--figma-color-bg-brand, #0d99ff);
+  --bg-brand-hover: var(--figma-color-bg-brand-hover, #007be5);
+  --bg-disabled: var(--figma-color-bg-disabled, #e6e6e6);
+  --bg-warning-tertiary: var(--figma-color-bg-warning-tertiary, #fff1c2);
+
+  --text: var(--figma-color-text, #000000);
+  --text-secondary: var(--figma-color-text-secondary, #666666);
+  --text-disabled: var(--figma-color-text-disabled, #b3b3b3);
+  --text-onbrand: var(--figma-color-text-onbrand, #ffffff);
+  --text-danger: var(--figma-color-text-danger, #f24822);
+  --text-warning: var(--figma-color-text-warning, #a07800);
+
+  --border: var(--figma-color-border, #e6e6e6);
+  --border-strong: var(--figma-color-border-strong, #767676);
+  --border-brand: var(--figma-color-border-brand-strong, #0d99ff);
+
+  --radius: 5px;
+  --gap: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+h1 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+h2 {
+  font-size: 11px;
+  font-weight: 600;
+  margin: 0;
+}
+
+/* ---------- layout ---------- */
+
+.panel {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  background: var(--bg);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+
+.spread {
+  justify-content: space-between;
+}
+
+/* ---------- controls ---------- */
+
+input[type='text'],
+input[type='number'],
+textarea,
+select {
+  width: 100%;
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+}
+
+input[type='text']:focus,
+input[type='number']:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: var(--border-brand);
+  box-shadow: inset 0 0 0 1px var(--border-brand);
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+textarea {
+  font-family: var(--font-mono);
+  resize: vertical;
+  min-height: 120px;
+}
+
+label {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+button {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  padding: 5px 12px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text);
+}
+
+button:disabled {
+  cursor: default;
+  color: var(--text-disabled);
+}
+
+.btn-primary {
+  background: var(--bg-brand);
+  color: var(--text-onbrand);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--bg-brand-hover);
+}
+
+.btn-primary:disabled {
+  background: var(--bg-disabled);
+}
+
+.btn-secondary {
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.btn-tertiary {
+  padding: 2px 6px;
+  color: var(--text-secondary);
+}
+
+.btn-tertiary:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ---------- shared bits ---------- */
+
+.hint {
+  color: var(--text-secondary);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.danger {
+  color: var(--text-danger);
+}
+
+.banner {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  background: var(--bg-warning-tertiary);
+  color: var(--text-warning);
+}
