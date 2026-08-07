@@ -90,17 +90,44 @@ export function pruneGroups(groups: StyleGroup[], tokens: TokenSet): StyleGroup[
   }))
 }
 
-/** A group that cannot produce anything, and why — shown rather than silently ignored. */
-export function emptyReason(group: StyleGroup): string | undefined {
+/**
+ * How much of a group's membership actually exists in the current pool.
+ *
+ * A group saved against one source and reopened against another keeps its
+ * membership but can match none of it — the ids and names simply aren't there.
+ * Counting the intersection is what stops the editor claiming "5 of 3 weights".
+ */
+export function availableMembers(group: StyleGroup, tokens: TokenSet) {
+  const steps = new Set(tokens.scale.map((step) => step.id))
+  const families = new Set(tokens.families)
+  const weights = new Set(tokens.weights)
+  return {
+    families: group.families.filter((family) => families.has(family)),
+    weights: group.weights.filter((weight) => weights.has(weight)),
+    stepIds: group.stepIds.filter((id) => steps.has(id)),
+  }
+}
+
+/**
+ * A group that cannot produce anything, and why — shown rather than silently
+ * ignored.
+ *
+ * "Selected nothing" and "selected things this source doesn't have" look
+ * identical in the counts but need opposite fixes, so they are worded apart.
+ */
+export function emptyReason(group: StyleGroup, tokens: TokenSet): string | undefined {
+  const available = availableMembers(group, tokens)
+
   if (group.families.length === 0) return 'no family selected'
+  if (available.families.length === 0) return 'its families are not in this source'
   if (group.weights.length === 0) return 'no weights selected'
+  if (available.weights.length === 0) return 'its weights are not in this source'
   if (group.stepIds.length === 0) return 'no sizes selected'
+  if (available.stepIds.length === 0) return 'its sizes are not in this source'
   return undefined
 }
 
 export function countInGroup(group: StyleGroup, tokens: TokenSet): number {
-  const known = new Set(tokens.scale.map((step) => step.id))
-  return (
-    group.families.length * group.weights.length * group.stepIds.filter((id) => known.has(id)).length
-  )
+  const available = availableMembers(group, tokens)
+  return available.families.length * available.weights.length * available.stepIds.length
 }

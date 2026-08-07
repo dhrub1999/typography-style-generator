@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { countInGroup, emptyReason, stepIdsInRange, toggleMember } from '../../core/groups'
+import { availableMembers, countInGroup, emptyReason, stepIdsInRange, toggleMember } from '../../core/groups'
 import { stepLabel } from '../../core/naming'
 import type { StyleGroup, TokenSet } from '../../core/types'
 
@@ -48,8 +48,12 @@ export function GroupEditor({
 
       {groups.map((group) => {
         const open = openId === group.id
-        const empty = emptyReason(group)
+        const empty = emptyReason(group, tokens)
         const count = countInGroup(group, tokens)
+        // Counts are of what the pool actually has, not of what the group
+        // remembers — otherwise a group saved against another source reads
+        // "5/3", which is not a number anyone can act on.
+        const available = availableMembers(group, tokens)
 
         return (
           <div key={group.id} className={open ? 'group group-open' : 'group'}>
@@ -97,7 +101,7 @@ export function GroupEditor({
                 <ChipRow
                   label="Families"
                   values={tokens.families.map((family) => ({ id: family, label: family }))}
-                  selected={group.families}
+                  selected={available.families}
                   onToggle={(value) => onChange(toggleMember(group, 'families', value))}
                   onAll={() => onChange({ ...group, families: [...tokens.families] })}
                   onNone={() => onChange({ ...group, families: [] })}
@@ -106,7 +110,7 @@ export function GroupEditor({
                 <ChipRow
                   label="Weights"
                   values={tokens.weights.map((weight) => ({ id: weight, label: weight }))}
-                  selected={group.weights}
+                  selected={available.weights}
                   onToggle={(value) => onChange(toggleMember(group, 'weights', value))}
                   onAll={() => onChange({ ...group, weights: [...tokens.weights] })}
                   onNone={() => onChange({ ...group, weights: [] })}
@@ -196,7 +200,8 @@ function SizeRow({
         <label>
           Sizes{' '}
           <span className="hint">
-            {group.stepIds.length}/{tokens.scale.length}
+            {group.stepIds.filter((id) => tokens.scale.some((step) => step.id === id)).length}/
+            {tokens.scale.length}
           </span>
         </label>
         <div className="row">

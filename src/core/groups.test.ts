@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildCandidates, countCombinations } from './combinations'
 import {
+  availableMembers,
   countInGroup,
   emptyReason,
   groupFromPool,
@@ -183,10 +184,50 @@ describe('pruneGroups', () => {
 
 describe('emptyReason', () => {
   it('says why a group would generate nothing', () => {
-    expect(emptyReason({ ...heading, families: [] })).toBe('no family selected')
-    expect(emptyReason({ ...heading, weights: [] })).toBe('no weights selected')
-    expect(emptyReason({ ...heading, stepIds: [] })).toBe('no sizes selected')
-    expect(emptyReason(heading)).toBeUndefined()
+    expect(emptyReason({ ...heading, families: [] }, pool)).toBe('no family selected')
+    expect(emptyReason({ ...heading, weights: [] }, pool)).toBe('no weights selected')
+    expect(emptyReason({ ...heading, stepIds: [] }, pool)).toBe('no sizes selected')
+    expect(emptyReason(heading, pool)).toBeUndefined()
+  })
+
+  it('distinguishes an empty selection from one this source cannot satisfy', () => {
+    // A group saved against Variables and reopened under Manual keeps its
+    // membership but matches none of it. "No sizes selected" would be wrong
+    // advice: the sizes *are* selected, they just aren't here.
+    const otherSource: TokenSet = {
+      families: ['Inter'],
+      weights: ['Regular'],
+      scale: [{ id: 'manual-md', name: 'md', size: 16 }],
+    }
+    expect(emptyReason(heading, otherSource)).toBe('its families are not in this source')
+    expect(emptyReason({ ...heading, families: ['Inter'] }, otherSource)).toBe(
+      'its weights are not in this source',
+    )
+    expect(
+      emptyReason({ ...heading, families: ['Inter'], weights: ['Regular'] }, otherSource),
+    ).toBe('its sizes are not in this source')
+  })
+})
+
+describe('availableMembers', () => {
+  it('reports only what the pool actually has', () => {
+    const otherSource: TokenSet = {
+      families: ['Gambetta'],
+      weights: ['Bold'],
+      scale: [{ id: 's32', name: '3xl', size: 32 }],
+    }
+    expect(availableMembers(heading, otherSource)).toEqual({
+      families: ['Gambetta'],
+      weights: ['Bold'],
+      stepIds: ['s32'],
+    })
+  })
+
+  it('never reports more members than the pool contains', () => {
+    // The bug this exists to prevent: a header reading "Weights 5/3".
+    const narrow: TokenSet = { ...pool, weights: ['Bold'] }
+    const available = availableMembers({ ...heading, weights: pool.weights }, narrow)
+    expect(available.weights.length).toBeLessThanOrEqual(narrow.weights.length)
   })
 })
 
