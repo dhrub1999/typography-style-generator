@@ -1,19 +1,14 @@
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { viteSingleFile } from 'vite-plugin-singlefile'
-import { readFile, writeFile, unlink } from 'node:fs/promises'
+import { rename } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Post-processes Vite's emitted HTML into the single file manifest.json points at:
+ * Renames Vite's emitted index.html to the ui.html that manifest.json points at.
  *
- *  - renames index.html → ui.html
- *  - drops `type="module" crossorigin` from the inlined script
- *
- * Both happen on disk in writeBundle rather than by remapping the bundle object,
- * which Vite 8's rolldown backend ignores. The script is already a classic IIFE
- * with no imports (see build.rollupOptions), and a plain script is the reliable
- * path inside Figma's srcdoc iframe.
+ * Done on disk in writeBundle rather than by remapping the bundle object, which
+ * Vite 8's rolldown backend ignores with a warning.
  */
 function emitAsUiHtml(): Plugin {
   return {
@@ -21,16 +16,19 @@ function emitAsUiHtml(): Plugin {
     enforce: 'post',
     async writeBundle(options) {
       const dir = options.dir ?? ''
-      const source = `${dir}/index.html`
-      const html = await readFile(source, 'utf8')
-      await writeFile(`${dir}/ui.html`, html.replace(/<script type="module" crossorigin>/g, '<script>'))
-      await unlink(source)
+      await rename(`${dir}/index.html`, `${dir}/ui.html`)
     },
   }
 }
 
 // Figma serves the plugin UI as a single srcdoc iframe with no origin and no dev
 // server, so every asset has to be inlined into one HTML file.
+//
+// The emitted script stays `type="module"`: it is inline and import-free, so it
+// needs no module resolution, and its implicit defer is what guarantees #root
+// exists before React mounts. Forcing a classic IIFE instead makes rolldown emit
+// lazy module wrappers that define the entry without ever invoking it — a blank
+// page with no error in the console.
 export default defineConfig({
   root: fileURLToPath(new URL('./src/ui', import.meta.url)),
   plugins: [react(), viteSingleFile(), emitAsUiHtml()],
@@ -41,10 +39,5 @@ export default defineConfig({
     assetsInlineLimit: Infinity,
     modulePreload: false,
     cssCodeSplit: false,
-    // Classic IIFE rather than an inline `type="module"` script: Figma renders the
-    // UI through a srcdoc iframe, where module scripts are the fragile path.
-    rollupOptions: {
-      output: { format: 'iife', inlineDynamicImports: true },
-    },
   },
 })

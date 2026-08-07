@@ -227,3 +227,147 @@ button:disabled {
   background: var(--bg-warning-tertiary);
   color: var(--text-warning);
 }
+
+.header {
+  flex-shrink: 0;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.errors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---------- name pattern ---------- */
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  color: var(--text-secondary);
+}
+
+.chip:hover {
+  background: var(--bg-hover);
+}
+
+.chip-active {
+  border-color: var(--border-brand);
+  background: var(--bg-selected);
+  color: var(--text);
+}
+
+/* ---------- scale editor ---------- */
+
+table.scale {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.scale th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 0 4px 4px 0;
+}
+
+table.scale th.numeric {
+  width: 76px;
+}
+
+table.scale td {
+  padding: 0 4px 4px 0;
+}
+
+table.scale td:last-child,
+table.scale th:last-child {
+  width: 24px;
+  padding-right: 0;
+}
+
+/* ---------- preview ---------- */
+
+ul.preview {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.preview-row + .preview-row {
+  border-top: 1px solid var(--border);
+}
+
+.preview-row label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.preview-row:hover {
+  background: var(--bg-hover);
+}
+
+.preview-row.unavailable label {
+  color: var(--text-disabled);
+  cursor: default;
+  text-decoration: line-through;
+}
+
+.preview-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-metrics {
+  flex-shrink: 0;
+}
+
+.tag {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+}
+
+.tag-warning {
+  background: var(--bg-warning-tertiary);
+  color: var(--text-warning);
+}
+
+/* ---------- result ---------- */
+
+.result {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
+  background: var(--bg-secondary);
+}
+
+ul.counts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
